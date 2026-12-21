@@ -49,10 +49,10 @@ fn money_always_adds_up() {
 #[test]
 fn a_fallen_coin_belongs_to_the_owner_of_the_slot() {
     let mut dice = Dice(7);
-    let mut t = table(true, &mut dice);
+    let mut t = table(false, &mut dice);
     let now = push(&mut t, &mut dice);
     let key = [1; 32];
-    t.join(&key).unwrap();
+    t.sit(&key, 2000).unwrap();
     for slot in 0..8 { t.buy(now, &key, slot, 100, 100).unwrap() }
     let before = t.seats[t.seat_of(&key).unwrap()].cents;
     push(&mut t, &mut dice);
@@ -94,10 +94,10 @@ fn nobody_acts_after_trading_closed() {
 #[test]
 fn an_owner_who_cannot_pay_rent_loses_the_slot() {
     let mut dice = Dice(13);
-    let mut t = table(true, &mut dice);
+    let mut t = table(false, &mut dice);
     let now = push(&mut t, &mut dice);
     let key = [1; 32];
-    t.join(&key).unwrap();
+    t.sit(&key, 2000).unwrap();
     t.buy(now, &key, 0, 100, 1_000_000).unwrap();
     push(&mut t, &mut dice);
     assert_eq!(t.slots[0].owner, NOBODY);

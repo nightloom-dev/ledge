@@ -101,13 +101,19 @@ impl Table {
     }
 
     pub fn drop_coin(&mut self, now: u64, key: &[u8; 32], x: u16) -> Result<(), Refused> {
+        self.drop_worth(now, key, x, 1)
+    }
+
+    /// Players drop single coins; the regulars may drop bigger ones.
+    pub(crate) fn drop_worth(&mut self, now: u64, key: &[u8; 32], x: u16, coins: u8) -> Result<(), Refused> {
         let seat = self.player(now, key)?;
-        if self.seats[seat].cents < COIN { return Err(Refused::TooPoor) }
+        let cost = coins as u32 * COIN;
+        if self.seats[seat].cents < cost { return Err(Refused::TooPoor) }
         if self.drops >= MAX_DROPS { return Err(Refused::ShelfFull) }
         let y = R + (self.drops as i32 % 3) * 260;
-        if !self.shelf.put(x as i32, y, 1) { return Err(Refused::ShelfFull) }
+        if !self.shelf.put(x as i32, y, coins) { return Err(Refused::ShelfFull) }
         self.drops += 1;
-        self.seats[seat].cents -= COIN;
+        self.seats[seat].cents -= cost;
         Ok(())
     }
 
@@ -203,6 +209,7 @@ impl Table {
         self.drops = 0;
         self.phase = Phase::Open as u8;
         self.deadline = now + self.open_slots as u64;
+        if self.practice != 0 { self.regulars(now) }
         if self.held() != self.issued { return Err(Refused::Broken) }
         Ok(())
     }

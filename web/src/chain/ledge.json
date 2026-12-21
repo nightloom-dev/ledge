@@ -1,0 +1,829 @@
+{
+  "address": "BAe9HAkdxZoCN3eSdhGJK7TkVdbrup9UhGjwRHRvtFtE",
+  "metadata": {
+    "name": "ledge",
+    "version": "0.1.0",
+    "spec": "0.1.0"
+  },
+  "instructions": [
+    {
+      "name": "bring_home",
+      "docs": [
+        "Writes the table to Solana and takes it out of the rollup."
+      ],
+      "discriminator": [
+        16,
+        160,
+        103,
+        217,
+        204,
+        71,
+        238,
+        26
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "magic_context",
+          "writable": true,
+          "address": "MagicContext1111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "buy",
+      "discriminator": [
+        102,
+        6,
+        61,
+        18,
+        1,
+        218,
+        235,
+        234
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        },
+        {
+          "name": "max",
+          "type": "u32"
+        },
+        {
+          "name": "ask",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "checkpoint",
+      "docs": [
+        "Writes the table as it stands to Solana; it stays in the rollup."
+      ],
+      "discriminator": [
+        213,
+        200,
+        19,
+        204,
+        240,
+        143,
+        184,
+        252
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "magic_context",
+          "writable": true,
+          "address": "MagicContext1111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close",
+      "docs": [
+        "Ends trading and asks for the random draw. Anyone may call it; a call that comes too early changes nothing."
+      ],
+      "discriminator": [
+        98,
+        165,
+        201,
+        177,
+        108,
+        65,
+        206,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "oracle_queue",
+          "writable": true
+        },
+        {
+          "name": "program_identity",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vrf_program",
+          "address": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz"
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "delegate_table",
+      "docs": [
+        "Moves the table into the rollup, where moves cost nothing and the pusher can take a step every 100 ms."
+      ],
+      "discriminator": [
+        161,
+        66,
+        67,
+        113,
+        58,
+        219,
+        238,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                151,
+                13,
+                24,
+                14,
+                142,
+                97,
+                47,
+                184,
+                74,
+                64,
+                106,
+                156,
+                189,
+                76,
+                52,
+                104,
+                84,
+                94,
+                55,
+                201,
+                203,
+                232,
+                175,
+                77,
+                216,
+                76,
+                162,
+                160,
+                202,
+                31,
+                26,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_program",
+          "address": "BAe9HAkdxZoCN3eSdhGJK7TkVdbrup9UhGjwRHRvtFtE"
+        },
+        {
+          "name": "delegation_program",
+          "address": "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "drop_coin",
+      "discriminator": [
+        217,
+        244,
+        198,
+        139,
+        171,
+        139,
+        158,
+        84
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "x",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "join",
+      "discriminator": [
+        206,
+        55,
+        2,
+        106,
+        113,
+        220,
+        17,
+        163
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "land",
+      "docs": [
+        "The random draw arrives. A draw for a round that is already over is taken and thrown away: failing would let",
+        "the oracle send it again later, when everybody knows it."
+      ],
+      "discriminator": [
+        34,
+        112,
+        208,
+        19,
+        65,
+        226,
+        42,
+        230
+      ],
+      "accounts": [
+        {
+          "name": "vrf_program_identity",
+          "docs": [
+            "Scoped VRF identity PDA, bound to this program. Its presence as a signer proves",
+            "the callback was issued by the VRF program for this program."
+          ],
+          "signer": true,
+          "address": "8WdMero8yLMhTT4sEnaqG8w1TVbH8eWg5g1LZe1dychf"
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "randomness",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "open_table",
+      "docs": [
+        "Lays out a practice table: free coins, nothing to deposit, nothing to cash out."
+      ],
+      "discriminator": [
+        251,
+        98,
+        127,
+        54,
+        103,
+        12,
+        106,
+        246
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "open_slots",
+          "type": "u16"
+        },
+        {
+          "name": "step_slots",
+          "type": "u16"
+        },
+        {
+          "name": "hopper",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "process_undelegation",
+      "discriminator": [
+        196,
+        28,
+        41,
+        206,
+        48,
+        37,
+        51,
+        167
+      ],
+      "accounts": [
+        {
+          "name": "base_account",
+          "writable": true
+        },
+        {
+          "name": "buffer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  110,
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  101,
+                  45,
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "base_account"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                181,
+                183,
+                0,
+                225,
+                242,
+                87,
+                58,
+                192,
+                204,
+                6,
+                34,
+                1,
+                52,
+                74,
+                207,
+                151,
+                184,
+                53,
+                6,
+                235,
+                140,
+                229,
+                25,
+                152,
+                204,
+                98,
+                126,
+                24,
+                147,
+                128,
+                167,
+                62
+              ]
+            }
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "account_seeds",
+          "type": {
+            "vec": "bytes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reprice",
+      "discriminator": [
+        148,
+        156,
+        223,
+        202,
+        159,
+        184,
+        56,
+        232
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        },
+        {
+          "name": "ask",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "tick",
+      "docs": [
+        "Moves the pusher by the steps that are due, at most two to stay within the limits of a transaction. Anyone",
+        "may call it; a call that comes too early changes nothing."
+      ],
+      "discriminator": [
+        92,
+        79,
+        44,
+        8,
+        101,
+        80,
+        63,
+        15
+      ],
+      "accounts": [
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "TableAccount",
+      "discriminator": [
+        70,
+        48,
+        78,
+        32,
+        207,
+        102,
+        88,
+        176
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Closed",
+      "msg": "Trading is closed until the pusher stops"
+    },
+    {
+      "code": 6001,
+      "name": "TableFull",
+      "msg": "All seats are taken"
+    },
+    {
+      "code": 6002,
+      "name": "NoSeat",
+      "msg": "Take a seat first"
+    },
+    {
+      "code": 6003,
+      "name": "NoSuchSlot",
+      "msg": "There is no such slot"
+    },
+    {
+      "code": 6004,
+      "name": "TooPoor",
+      "msg": "Not enough coins"
+    },
+    {
+      "code": 6005,
+      "name": "TooExpensive",
+      "msg": "The price went up"
+    },
+    {
+      "code": 6006,
+      "name": "BadPrice",
+      "msg": "This price is not allowed"
+    },
+    {
+      "code": 6007,
+      "name": "AlreadyYours",
+      "msg": "This slot is already yours"
+    },
+    {
+      "code": 6008,
+      "name": "NotYours",
+      "msg": "This slot is not yours"
+    },
+    {
+      "code": 6009,
+      "name": "ShelfFull",
+      "msg": "No more coins fit in this round"
+    },
+    {
+      "code": 6010,
+      "name": "TooEarly",
+      "msg": "Too early"
+    },
+    {
+      "code": 6011,
+      "name": "CashTable",
+      "msg": "This table only takes deposits"
+    },
+    {
+      "code": 6012,
+      "name": "PracticeTable",
+      "msg": "This table only has free coins"
+    },
+    {
+      "code": 6013,
+      "name": "Broken",
+      "msg": "The money does not add up"
+    }
+  ],
+  "types": [
+    {
+      "name": "TableAccount",
+      "docs": [
+        "The game comes first, byte for byte as in the `ledge-game` crate, so a browser can hand it to the same code."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "game",
+            "type": {
+              "array": [
+                "u8",
+                3432
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "host",
+            "type": "pubkey"
+          }
+        ]
+      }
+    }
+  ]
+}

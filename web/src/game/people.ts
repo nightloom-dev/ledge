@@ -6,5 +6,10 @@ const COLOURS = ['#e4572e', '#2e86ab', '#f2a541', '#7a9e3f', '#c05299', '#3d5a80
 
 const byte = (key: string, i: number) => parseInt(key.slice(i * 2, i * 2 + 2), 16) || 0
 
-export const nameOf = (key: string) => (START[byte(key, 3) % 16] ?? '') + (END[byte(key, 7) % 16] ?? '') + (byte(key, 11) % 90 + 10)
-export const colourOf = (key: string) => COLOURS[byte(key, 5) % COLOURS.length] ?? '#e4572e'
+/** The three regulars of `crates/game/src/regulars.rs`. Their keys are plain text: "regular of the house: Mabel". */
+const REGULAR = '726567756c6172206f662074686520686f7573653a20'
+export const isRegular = (key: string) => key.startsWith(REGULAR)
+const regularName = (key: string) => (key.slice(REGULAR.length).match(/../g) ?? []).map(b => String.fromCharCode(parseInt(b, 16))).join('').trim()
+
+export const nameOf = (key: string) => isRegular(key) ? regularName(key) : (START[byte(key, 3) % 16] ?? '') + (END[byte(key, 7) % 16] ?? '') + (byte(key, 11) % 90 + 10)
+export const colourOf = (key: string) => COLOURS[byte(key, isRegular(key) ? 22 : 5) % COLOURS.length] ?? '#e4572e'

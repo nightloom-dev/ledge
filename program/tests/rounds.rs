@@ -129,23 +129,25 @@ impl World {
     }
 }
 
-/// Plays the first push of a fresh table, then gives `player` a seat, two coins on the shelf and slot 4 for sale at 6 coins.
-fn trade(world: &mut World, player: &Keypair) {
+/// Plays the first push of a fresh table, then gives `player` a seat, two coins on the shelf and slot 4 for sale at 6 coins. Returns what the slot cost.
+fn trade(world: &mut World, player: &Keypair) -> u32 {
     world.push(player);
     world.plays(player, instruction::Join {}).unwrap();
     world.plays(player, instruction::DropCoin { x: 5120 }).unwrap();
     world.plays(player, instruction::DropCoin { x: 6000 }).unwrap();
-    world.plays(player, instruction::Buy { slot: 4, max: COIN, ask: 6 * COIN }).unwrap();
+    world.plays(player, instruction::Buy { slot: 4, max: 18 * COIN, ask: 6 * COIN }).unwrap();
+    world.table().slots[4].paid
 }
 
 #[test]
 fn a_player_without_sol_trades_and_the_browser_gets_the_same_push() {
     let mut world = World::new();
     let player = Keypair::new();
-    trade(&mut world, &player);
+    let paid = trade(&mut world, &player);
     let before = world.table();
-    assert_eq!(before.seats[0].cents, 17 * COIN);
-    assert_eq!((before.slots[4].owner, before.slots[4].price), (0, 6 * COIN));
+    let seat = before.seat_of(&player.pubkey().to_bytes()).unwrap();
+    assert_eq!(before.seats[seat].cents, 18 * COIN - paid);
+    assert_eq!((before.slots[4].owner as usize, before.slots[4].price), (seat, 6 * COIN));
 
     world.close(&player).unwrap();
     assert_eq!(world.table().phase(), Phase::Open, "closing too early changes nothing");
@@ -187,7 +189,7 @@ fn nobody_moves_the_table_for_others() {
 fn the_host_can_bring_the_table_home() {
     let mut world = World::new();
     let player = Keypair::new();
-    trade(&mut world, &player);
+    let paid = trade(&mut world, &player);
     let settle = |by: &Keypair, table| accounts::Settle {
         payer: pubkey(by),
         table,
@@ -201,5 +203,6 @@ fn the_host_can_bring_the_table_home() {
     let home = world.svm.get_account_for(TransactionTarget::Base, &address(table)).unwrap();
     assert_eq!(home.owner, address(ID));
     let saved: Table = bytemuck::pod_read_unaligned(&home.data[8..8 + size_of::<Table>()]);
-    assert_eq!((saved.seats[0].cents, saved.slots[4].owner), (17 * COIN, 0));
+    let seat = saved.seat_of(&player.pubkey().to_bytes()).unwrap();
+    assert_eq!((saved.seats[seat].cents, saved.slots[4].owner as usize), (18 * COIN - paid, seat));
 }
