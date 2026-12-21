@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { COIN, seatOf, type Cash, type CashWallet, type Table } from '../game/index.ts'
 import type { HudProps } from './types.ts'
 
@@ -14,6 +14,9 @@ export function CashPanel({ table, feed: { me }, cash }: Pick<HudProps, 'table' 
   const [failed, setFailed] = useState<string | null>(null)
   const seat = seatOf(table, me)
   const inside = seat !== undefined || cash.step === 'left'
+  // What the seat was worth when it was last seen. An idle desk without that seat has paid it out.
+  const held = useRef(0)
+  if (seat) held.current = seat.cents
 
   const run = (wallet: CashWallet) => {
     setFailed(null)
@@ -27,6 +30,7 @@ export function CashPanel({ table, feed: { me }, cash }: Pick<HudProps, 'table' 
       <p className="note">
         {cash.step === 'left' ? 'Your coins are off the table. Collect them with your wallet.'
           : seat ? `Worth ${sol(seat.cents)} on devnet.`
+          : held.current > 0 ? <b>{sol(held.current)} is back in your wallet.</b>
           : 'One coin is 0.001 devnet SOL. Your wallet signs to sit down and to leave, never in between.'}
       </p>
       {!inside && cash.wallets.length > 0 && (
