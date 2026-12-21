@@ -18,7 +18,7 @@ The house keeps nothing. Rent (4% of the asking price a round) and the sale fee 
 
 ## What runs on chain
 
-Everything that decides the game: 70 to 90 coins, their collisions, the pusher, slots, rent, payouts. There is no game server, and the site is static files.
+Everything that decides the game: 70 to 100 coins, their collisions, the pusher, slots, rent, payouts. There is no game server, and the site is static files.
 
 | | |
 |---|---|
