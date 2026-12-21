@@ -2,6 +2,7 @@
 //! do follows from the table and the last random draw, and anybody can work it out again.
 
 use crate::shelf::{slot_at, D, DEPTH, SLOTS, WIDTH};
+use crate::rules::FREE_SLOT;
 use crate::table::{Table, COIN};
 
 pub const REGULARS: [&[u8; 32]; 3] =
@@ -9,6 +10,10 @@ pub const REGULARS: [&[u8; 32]; 3] =
 
 /// A coin counts for a slot from this distance to the edge on.
 const NEAR_EDGE: i32 = 3 * D;
+/// They leave room for others: two slots each at most, the poorest is given up for a better one, and what they win beyond
+/// this much goes back into the hopper.
+const MOST_SLOTS: usize = 2;
+const MOST_CENTS: u32 = 60 * COIN;
 
 impl Table {
     /// One look at one slot each, at the start of a round: buy it if it is cheap, price it anew if it is theirs, and
@@ -17,6 +22,9 @@ impl Table {
         let worth = self.worth();
         for (n, key) in REGULARS.into_iter().enumerate() {
             let Ok(seat) = self.join(key) else { continue };
+            let extra = self.seats[seat].cents.saturating_sub(MOST_CENTS);
+            self.seats[seat].cents -= extra;
+            self.hopper += extra as u64;
             let dice = self.draw[28 + n] as u32;
             let (slot, mood) = (dice % SLOTS as u32, dice / SLOTS as u32);
             let fair = COIN + 2 * worth[slot as usize];
@@ -26,12 +34,19 @@ impl Table {
             if place.owner as usize == seat {
                 let _ = self.reprice(now, key, slot as u8, ask);
             } else if place.price < fair {
-                let _ = self.buy(now, key, slot as u8, fair, ask);
+                let owned = || (0..SLOTS).filter(|i| self.slots[*i].owner as usize == seat);
+                let poorest = owned().min_by_key(|i| worth[*i]).filter(|_| owned().count() >= MOST_SLOTS);
+                match poorest {
+                    Some(own) if worth[own] >= worth[slot as usize] => {}
+                    _ => if self.buy(now, key, slot as u8, fair, ask).is_ok() {
+                        if let Some(own) = poorest { self.slots[own] = FREE_SLOT }
+                    }
+                }
             }
             let coins = match self.seats[seat].cents / COIN {
                 _ if mood % 3 > 0 => 1,
-                100.. => 20,
-                40.. => 5,
+                50.. => 20,
+                30.. => 5,
                 _ => 1,
             };
             let _ = self.drop_worth(now, key, (dice.reverse_bits() >> 24) as u16 * (WIDTH / 256) as u16, coins);

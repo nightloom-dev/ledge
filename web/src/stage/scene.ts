@@ -112,7 +112,7 @@ export function createView(host: HTMLElement, bounds: THREE.Vector3[], calm: boo
   let last = 0
   let awakeUntil = 0
   const draw = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000)
+    const dt = Math.min(0.12, (now - last) / 1000)
     last = now
     let busy = now < awakeUntil
     for (const fn of tickers) busy = fn(now, dt) || busy

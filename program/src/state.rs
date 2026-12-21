@@ -16,7 +16,7 @@ pub struct TableAccount {
 #[derive(InitSpace)]
 pub struct Purse {
     pub table: Pubkey,
-    /// The key that plays. It never holds SOL and cannot send the money anywhere but to `wallet`.
+    /// The key that plays. It never holds SOL, and cashing out always pays `wallet`.
     pub player: Pubkey,
     /// Paid in, and is the only one to be paid out.
     pub wallet: Pubkey,

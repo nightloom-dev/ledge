@@ -133,11 +133,17 @@ impl Table {
         Ok(())
     }
 
+    /// Offers a slot at another price. Going down costs the rent on the difference right away; otherwise an owner could
+    /// ask a price nobody pays and drop it just before the rent is due.
     pub fn reprice(&mut self, now: u64, key: &[u8; 32], slot: u8, ask: u32) -> Result<(), Refused> {
         let seat = self.player(now, key)?;
         let slot = self.slots.get_mut(slot as usize).ok_or(Refused::NoSuchSlot)?;
         if !(FLOOR..=MAX_PRICE).contains(&ask) { return Err(Refused::BadPrice) }
         if slot.owner as usize != seat { return Err(Refused::NotYours) }
+        let rent = slot.price.saturating_sub(ask) * RENT / 100;
+        let left = self.seats[seat].cents.checked_sub(rent).ok_or(Refused::TooPoor)?;
+        self.seats[seat].cents = left;
+        self.hopper += rent as u64;
         slot.price = ask;
         Ok(())
     }
@@ -246,11 +252,11 @@ impl Table {
         if let Some(seat) = self.seat_of(key) { return Ok(seat) }
         let seat = match self.seat_of(&[0; 32]) {
             Some(free) => free,
-            None if self.practice != 0 => (0..self.seats.len())
-                .filter(|i| self.idle(*i))
+            // At a cash table only a seat with nothing on it and no slot may go to somebody else.
+            None => (0..self.seats.len())
+                .filter(|i| if self.practice != 0 { self.idle(*i) } else { self.seats[*i].cents == 0 && !self.owns_any(*i) })
                 .min_by_key(|i| self.seats[*i].active)
                 .ok_or(Refused::TableFull)?,
-            None => return Err(Refused::TableFull),
         };
         self.hopper += self.seats[seat].cents as u64;
         self.seats[seat] = Seat { key: *key, cents: 0, active: self.round };
@@ -258,4 +264,4 @@ impl Table {
     }
 }
 
-const FREE_SLOT: Slot = Slot { price: FLOOR, paid: 0, earned: 0, owner: NOBODY, _pad: [0; 3] };
+pub(crate) const FREE_SLOT: Slot = Slot { price: FLOOR, paid: 0, earned: 0, owner: NOBODY, _pad: [0; 3] };

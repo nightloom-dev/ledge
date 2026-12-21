@@ -36,4 +36,7 @@ fn a_table_with_regulars_stays_alive() {
     );
     println!("rubies {:.1}, greens {:.1}", per_round(rubies as f64), per_round(greens as f64));
     assert!(least > 45 && t.shelf.count() < 115);
+    // The regulars trade among themselves, and a newcomer finds room and a chance.
+    assert!(per_round(sales as f64) > 0.3 && per_round(owned as f64) < 6.5);
+    assert!(REGULARS.iter().all(|k| t.seats[t.seat_of(k).unwrap()].cents < 100 * COIN));
 }

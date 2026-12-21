@@ -1,5 +1,5 @@
 // Real money at a cash table. The wallet signs twice: to pay in and to be paid out. In between the key of this page
-// plays, and all it can do with the money is play or send it back to that wallet.
+// plays; cashing out always pays the wallet that paid in.
 
 import type { Cash, CashStep, CashWallet } from '../game/feed.ts'
 import * as move from './moves.ts'
@@ -63,7 +63,7 @@ export class CashDesk implements Cash {
     const purse = await this.#purse().catch(() => null)
     if (!purse || this.step !== 'idle') return
     if (purse.home) this.#to('left')
-    else if (!this.#seated()) await this.#do('paying', () => this.#sit())
+    else if (!this.#seated()) await this.#do('paying', () => this.#sit()).catch(() => undefined)
   }
 
   async #sit() {
@@ -81,7 +81,9 @@ export class CashDesk implements Cash {
       this.#to('idle')
     } catch (error) {
       console.warn(error)
-      this.#to((await this.#purse().catch(() => null))?.home ? 'left' : before)
+      const purse = await this.#purse().catch(() => null)
+      // Money in a purse without a seat, as at a full table, can only be collected.
+      this.#to(purse && (purse.home || !this.#seated()) ? 'left' : before)
       throw error
     }
   }

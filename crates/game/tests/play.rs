@@ -104,6 +104,35 @@ fn an_owner_who_cannot_pay_rent_loses_the_slot() {
 }
 
 #[test]
+fn a_price_nobody_pays_costs_its_rent_even_if_it_is_lowered_in_time() {
+    let mut dice = Dice(29);
+    let mut t = table(false, &mut dice);
+    let now = push(&mut t, &mut dice);
+    let key = [1; 32];
+    t.sit(&key, 2000).unwrap();
+    t.buy(now, &key, 0, 100, 10_000).unwrap();
+    t.reprice(now, &key, 0, 100).unwrap();
+    assert_eq!(t.seats[t.seat_of(&key).unwrap()].cents, 1900 - 9900 * 4 / 100);
+    t.reprice(now, &key, 0, 1_000_000).unwrap();
+    assert_eq!(t.reprice(now, &key, 0, 100), Err(Refused::TooPoor));
+    assert_eq!(t.held(), t.issued);
+}
+
+#[test]
+fn an_empty_seat_at_a_cash_table_goes_to_the_next_player() {
+    let mut dice = Dice(31);
+    let mut t = table(false, &mut dice);
+    let keys: Vec<[u8; 32]> = (0..t.seats.len()).map(|_| dice.bytes()).collect();
+    for key in &keys { t.sit(key, COIN).unwrap() }
+    let now = push(&mut t, &mut dice);
+    assert_eq!(t.sit(&[1; 32], COIN), Err(Refused::TableFull));
+    t.drop_coin(now, &keys[5], 5000).unwrap();
+    t.sit(&[1; 32], COIN).unwrap();
+    assert_eq!((t.seat_of(&keys[5]), t.seat_of(&[1; 32])), (None, Some(5)));
+    assert_eq!(t.held(), t.issued);
+}
+
+#[test]
 fn what_an_absent_player_left_behind_goes_back_into_the_game() {
     let mut dice = Dice(23);
     for practice in [true, false] {

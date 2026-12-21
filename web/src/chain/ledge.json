@@ -1147,8 +1147,8 @@
     {
       "name": "tick",
       "docs": [
-        "Moves the pusher by the steps that are due, at most two to stay within the limits of a transaction. Anyone",
-        "may call it; a call that comes too early changes nothing."
+        "Moves the pusher by the steps that are due: at most two, and only one on a full shelf, where two might not fit",
+        "into a transaction. Anyone may call it; a call that comes too early changes nothing."
       ],
       "discriminator": [
         92,
@@ -1347,7 +1347,7 @@
           {
             "name": "player",
             "docs": [
-              "The key that plays. It never holds SOL and cannot send the money anywhere but to `wallet`."
+              "The key that plays. It never holds SOL, and cashing out always pays `wallet`."
             ],
             "type": "pubkey"
           },

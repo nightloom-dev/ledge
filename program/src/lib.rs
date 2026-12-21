@@ -141,13 +141,14 @@ pub mod ledge {
         Ok(())
     }
 
-    /// Moves the pusher by the steps that are due, at most two to stay within the limits of a transaction. Anyone
-    /// may call it; a call that comes too early changes nothing.
+    /// Moves the pusher by the steps that are due: at most two, and only one on a full shelf, where two might not fit
+    /// into a transaction. Anyone may call it; a call that comes too early changes nothing.
     pub fn tick(ctx: Context<Tick>) -> Result<()> {
         let now = Clock::get()?.slot;
         let mut account = ctx.accounts.table.load_mut()?;
-        for _ in 0..2 {
-            match account.game_mut().tick(now) {
+        let game = account.game_mut();
+        for _ in 0..if game.shelf.count() > 100 { 1 } else { 2 } {
+            match game.tick(now) {
                 Err(ledge_game::Refused::TooEarly) => break,
                 done => done.map_err(Refusal::from)?,
             }
