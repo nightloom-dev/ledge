@@ -31,6 +31,19 @@ buy and price slots          draw     coins fall             rent taken, books c
 
 There is no game server. Whoever has the page open keeps the clock moving; a tick that comes too early changes nothing.
 
+At a practice table three regulars (`crates/game/src/regulars.rs`) move at the start of each round. Their moves follow from the table and
+the last draw, so a replay in the browser contains them too. After 40 silent rounds a practice player loses the seat to the hopper.
+
+## Money at a cash table
+
+```
+Solana   deposit (SOL to the vault, coins to a purse) ──► delegate_purse                        withdraw (SOL to the same wallet)
+rollup                                                        └──► sit ──► play ──► stand ──────────┘
+```
+
+The purse is an account of its own, so a player comes and goes while the table stays in the rollup. `open_cash_table` makes the opener
+pay for every coin on the table: the vault holds `issued` plus all purses at any time.
+
 ## Limits checked by `scripts/check`
 
 - No file over 300 lines. No `utils`, `helpers` or `common` folders.
