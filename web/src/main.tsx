@@ -17,7 +17,7 @@ const LATE_MS = 150
 
 function start(engine: Engine, feed: Feed) {
   const log = new Log(feed.me)
-  const checks: Checks = { done: 0, matched: 0, lastRound: null, moves: 0, lastMs: null }
+  const checks: Checks = { done: 0, matched: 0, lastRound: null, moves: 0, lastMs: null, steps: 0, step: null }
   /** The table on show; a push holds it back until the last coin has landed. */
   let table: Table | null = null
   let previous: Table | null = null
@@ -30,6 +30,12 @@ function start(engine: Engine, feed: Feed) {
   /** News that would give away a push which is still playing. */
   let kept: News[] = []
   let expected: Push | null = null
+
+  feed.onKept = (move, receipt) => {
+    if (!receipt.ok) return
+    checks.steps++
+    if (move === 'tick') checks.step = receipt.signature
+  }
 
   const moves = new Moves(
     feed,

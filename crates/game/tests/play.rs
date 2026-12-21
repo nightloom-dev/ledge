@@ -104,6 +104,18 @@ fn an_owner_who_cannot_pay_rent_loses_the_slot() {
 }
 
 #[test]
+fn what_an_absent_player_left_behind_goes_back_into_the_game() {
+    let mut dice = Dice(23);
+    for practice in [true, false] {
+        let mut t = table(practice, &mut dice);
+        let key = [1; 32];
+        if practice { t.join(&key).unwrap(); } else { t.sit(&key, 2000).unwrap() }
+        for _ in 0..200 { push(&mut t, &mut dice); }
+        assert_eq!(t.seat_of(&key).is_none(), practice, "money that somebody paid in stays theirs");
+    }
+}
+
+#[test]
 fn a_cash_table_pays_out_only_what_came_in() {
     let mut dice = Dice(17);
     let mut t = table(false, &mut dice);

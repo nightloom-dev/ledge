@@ -5,7 +5,8 @@ export type EntryKind = 'seat' | 'buy' | 'price' | 'drop' | 'won' | 'lost' | 'pu
 /** One line of the activity list. `who` is a player key, `coins` how many were dropped, `signature` the latest transaction of this page behind it. */
 export interface Entry { id: number; at: number; kind: EntryKind; text: string; who?: string; coins?: number; signature?: string }
 
-export interface Checks { done: number; matched: number; lastRound: number | null; moves: number; lastMs: number | null }
+/** `steps` counts the transactions that kept the table going, `step` is the latest that moved the pusher. */
+export interface Checks { done: number; matched: number; lastRound: number | null; moves: number; lastMs: number | null; steps: number; step: string | null }
 
 export interface HudProps {
   feed: Feed

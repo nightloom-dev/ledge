@@ -29,6 +29,8 @@ export interface Feed {
   readonly cash?: Cash
   /** Latest table and its raw bytes; null until the first one arrives. */
   readonly latest: { table: Table; bytes: Uint8Array } | null
+  /** Hears about every move this page sends to keep the table going. */
+  onKept?: ((move: 'close' | 'tick', receipt: Receipt, sentAt: number) => void) | null
   /** Milliseconds until the current phase may move on. */
   left(): number
   /** Length of one push step in milliseconds. */

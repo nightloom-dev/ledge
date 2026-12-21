@@ -1,9 +1,7 @@
 import { seatOf, type Table } from '../game/index.ts'
-import { Player } from './marks.tsx'
+import { Player, txLink } from './marks.tsx'
 import { column, plural } from './money.ts'
 import type { Entry } from './types.ts'
-
-const EXPLORER = '?cluster=custom&customUrl=https%3A%2F%2Fdevnet-eu.magicblock.app'
 
 export function Activity({ log, me }: { log: Entry[]; me: string }) {
   return (
@@ -14,7 +12,7 @@ export function Activity({ log, me }: { log: Entry[]; me: string }) {
         {log.map(({ id, kind, who, text, signature }) => (
           <li key={id} data-kind={kind}>
             <span>{who && <Player of={who} me={me} />} {text}</span>
-            {signature && <a href={`https://explorer.solana.com/tx/${signature}${EXPLORER}`} target="_blank" rel="noreferrer" aria-label={`Transaction: ${text}`}>tx</a>}
+            {signature && <a href={txLink(signature)} target="_blank" rel="noreferrer" aria-label={`Transaction: ${text}`}>tx</a>}
           </li>
         ))}
       </ul>

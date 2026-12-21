@@ -16,6 +16,10 @@ export const Player = ({ of, me }: { of: string; me: string }) => (
   </span>
 )
 
+/** A transaction of the rollup in Solana's explorer. */
+export const txLink = (signature: string) =>
+  `https://explorer.solana.com/tx/${signature}?cluster=custom&customUrl=https%3A%2F%2Fdevnet-eu.magicblock.app`
+
 const ROLL_MS = 280
 
 /** An amount that counts up or down to its new value. */

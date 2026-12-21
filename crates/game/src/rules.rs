@@ -209,7 +209,10 @@ impl Table {
         self.drops = 0;
         self.phase = Phase::Open as u8;
         self.deadline = now + self.open_slots as u64;
-        if self.practice != 0 { self.regulars(now) }
+        if self.practice != 0 {
+            self.sweep();
+            self.regulars(now);
+        }
         if self.held() != self.issued { return Err(Refused::Broken) }
         Ok(())
     }
@@ -222,6 +225,18 @@ impl Table {
         Ok(seat)
     }
 
+    /// Practice table: what a player who is long gone left behind goes back into the game. One seat a round.
+    fn sweep(&mut self) {
+        let seat = self.round as usize % self.seats.len();
+        if !self.idle(seat) { return }
+        self.hopper += self.seats[seat].cents as u64;
+        self.seats[seat] = Seat { key: [0; 32], cents: 0, active: 0 };
+    }
+
+    fn idle(&self, seat: usize) -> bool {
+        self.seats[seat].key != [0; 32] && !self.owns_any(seat) && self.seats[seat].active + IDLE_ROUNDS < self.round
+    }
+
     fn owns_any(&self, seat: usize) -> bool {
         self.slots.iter().any(|s| s.owner as usize == seat)
     }
@@ -232,7 +247,7 @@ impl Table {
         let seat = match self.seat_of(&[0; 32]) {
             Some(free) => free,
             None if self.practice != 0 => (0..self.seats.len())
-                .filter(|i| !self.owns_any(*i) && self.seats[*i].active + IDLE_ROUNDS < self.round)
+                .filter(|i| self.idle(*i))
                 .min_by_key(|i| self.seats[*i].active)
                 .ok_or(Refused::TableFull)?,
             None => return Err(Refused::TableFull),

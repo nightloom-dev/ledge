@@ -105,9 +105,8 @@ export class Plates {
       const map = colourMap(canvas)
       const body = new THREE.Mesh(frame, this.#brass)
       body.castShadow = body.receiveShadow = true
-      const label = new THREE.Mesh(face, new THREE.MeshStandardMaterial({ map, roughness: 0.72, envMapIntensity: 0.2 }))
+      const label = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map, toneMapped: false }))
       label.position.z = 0.047
-      label.receiveShadow = true
       group.add(body, label)
       apron.add(group)
       this.#plates.push({ frame: body, group, canvas, map, drawn: '', lift: 0 })
@@ -184,7 +183,7 @@ export class Plates {
       plus.t += dt
       const f = plus.t / RISE
       const pop = Math.min(1, plus.t / 0.12)
-      plus.sprite.position.copy(plus.from).y += 0.75 + (1 - (1 - Math.min(1, f)) ** 3) * 1.1
+      plus.sprite.position.copy(plus.from).y += 1 + (1 - (1 - Math.min(1, f)) ** 3) * 1.1
       plus.sprite.position.z += 0.4
       plus.sprite.scale.set(1.5 * (0.6 + 0.4 * pop), 0.75 * (0.6 + 0.4 * pop), 1)
       plus.sprite.material.opacity = Math.min(1, (1 - f) * 3)

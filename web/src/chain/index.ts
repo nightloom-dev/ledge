@@ -1,7 +1,7 @@
 // The table on the MagicBlock devnet rollup, seen and played from this page.
 
 import type { Engine } from '../game/engine.ts'
-import type { Feed, Receipt } from '../game/feed.ts'
+import type { Feed } from '../game/feed.ts'
 import { hex, seatOf } from '../game/table.ts'
 import { CashDesk } from './cash.ts'
 import { nextMove, type Sent } from './clock.ts'
@@ -29,8 +29,7 @@ export const tableFrom = (id: string | null) => (id && /^[1-9]\d{0,14}$/.test(id
 export class ChainFeed implements Feed {
   readonly me: string
   cash?: CashDesk
-  /** Hears about every move sent to keep the table going; for timing from the terminal. */
-  onKept: ((move: 'close' | 'tick', receipt: Receipt, sentAt: number) => void) | null = null
+  onKept: Feed['onKept'] = null
   #key: Keypair
   #table: PublicKey
   #identity: PublicKey
