@@ -1,5 +1,5 @@
-// Sets up a table: node scripts/table.ts open | delegate | show | checkpoint | home  [--id 1]
-// `open` also takes --open 500 --step 11 --hopper 200. LEDGE_PAYER is the path of the payer's keypair file.
+// Sets up a table: node scripts/table.ts open | open-cash | delegate | show | checkpoint | home  [--id 1]
+// `open` and `open-cash` also take --open 500 --step 11 --hopper 200. LEDGE_PAYER is the path of the payer's keypair file.
 // `checkpoint` writes the table to Solana, `home` also takes it out of the rollup.
 
 import { readFileSync } from 'node:fs'
@@ -10,8 +10,6 @@ import { Sender } from '../web/src/chain/send.ts'
 import { readTable, TABLE_BYTES } from '../web/src/game/table.ts'
 
 const DEVNET = 'https://api.devnet.solana.com'
-/** The validator of devnet-eu. */
-const VALIDATOR = new chain.PublicKey('MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e')
 
 const { values: flag, positionals: [command] } = parseArgs({
   allowPositionals: true,
@@ -53,12 +51,13 @@ async function show() {
 }
 
 console.log('table', id, String(table))
-if (command === 'open') {
+if (command === 'open' || command === 'open-cash') {
   const key = await payer()
-  await onDevnet(key, chain.openTable(key.publicKey, table, { id, openSlots: Number(flag.open), stepSlots: Number(flag.step), hopper: Number(flag.hopper) }))
+  const open = command === 'open' ? chain.openTable : chain.openCashTable
+  await onDevnet(key, await open(key.publicKey, table, { id, openSlots: Number(flag.open), stepSlots: Number(flag.step), hopper: Number(flag.hopper) }))
 } else if (command === 'delegate') {
   const key = await payer()
-  await onDevnet(key, await chain.delegateTable(key.publicKey, table, id, VALIDATOR))
+  await onDevnet(key, await chain.delegateTable(key.publicKey, table, id))
 } else if (command === 'checkpoint' || command === 'home') {
   const key = await payer()
   const settle = command === 'home' ? chain.bringHome : chain.checkpoint
@@ -68,7 +67,7 @@ if (command === 'open') {
 } else if (command === 'show') {
   await show()
 } else {
-  console.error('usage: node scripts/table.ts open | delegate | show | checkpoint | home')
+  console.error('usage: node scripts/table.ts open | open-cash | delegate | show | checkpoint | home')
   process.exitCode = 1
 }
 process.exit()

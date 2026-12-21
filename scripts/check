@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Everything that has to hold before a push. `scripts/check program` also builds the Solana program and plays whole
+# rounds against a simulated rollup; it needs the Solana tools.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "modules: the machine, the panels and the chain do not know each other"
+for module in stage hud chain; do
+  for other in stage hud chain; do
+    [ "$module" = "$other" ] && continue
+    ! grep -rnE "from '\.\./$other" "web/src/$module" || exit 1
+  done
+done
+! grep -rnE "from '\.\./(stage|hud|chain)|from 'react|from 'three" web/src/game || exit 1
+
+echo "files stay under 300 lines"
+long=$(git ls-files '*.rs' '*.ts' '*.tsx' '*.css' | xargs wc -l | awk '$2 != "total" && $1 > 300')
+[ -z "$long" ] || { echo "$long"; exit 1; }
+
+echo "game"
+cargo test --quiet --release -p ledge-game
+scripts/wasm
+
+echo "web"
+(cd web && npm run --silent check && npm test --silent && npm run --silent build)
+
+if [ "${1:-}" = program ]; then
+  echo "program"
+  cargo-build-sbf --tools-version v1.58 --arch v3 --manifest-path program/Cargo.toml
+  cargo test --quiet -p ledge
+fi

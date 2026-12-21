@@ -1,10 +1,11 @@
 //! Ledge on chain. The game itself (physics, money, rounds) is the `ledge-game` crate; this program checks who
 //! signs, keeps the table in an account and connects it to the MagicBlock rollup and its random draws.
 
-use anchor_lang::prelude::*;
+use anchor_lang::{prelude::*, system_program::{transfer, Transfer}};
 use ephemeral_rollups_sdk::{
     anchor::ephemeral,
     cpi::DelegateConfig,
+    ephem::MagicIntentBundleBuilder,
 };
 
 mod contexts;
@@ -13,7 +14,7 @@ mod state;
 
 pub use contexts::*;
 pub use refusal::Refusal;
-pub use state::TableAccount;
+pub use state::{Purse, TableAccount, LAMPORTS_PER_CENT};
 
 declare_id!("BAe9HAkdxZoCN3eSdhGJK7TkVdbrup9UhGjwRHRvtFtE");
 
@@ -24,24 +25,81 @@ pub mod ledge {
 
     /// Lays out a practice table: free coins, nothing to deposit, nothing to cash out.
     pub fn open_table(ctx: Context<OpenTable>, id: u64, open_slots: u16, step_slots: u16, hopper: u32) -> Result<()> {
-        require!(open_slots >= 50 && step_slots >= 1 && hopper <= 10_000, Refusal::BadPrice);
-        let seed = ctx.accounts.table.key().to_bytes();
-        let mut account = ctx.accounts.table.load_init()?;
-        account.id = id;
-        account.host = ctx.accounts.payer.key();
-        account.game_mut().set(true, open_slots, step_slots, &seed, hopper);
-        Ok(())
+        ctx.accounts.lay_out(id, true, open_slots, step_slots, hopper).map(|_| ())
+    }
+
+    /// Lays out a table for real money. Whoever opens it pays for every coin on it.
+    pub fn open_cash_table(ctx: Context<OpenCashTable>, id: u64, open_slots: u16, step_slots: u16, hopper: u32) -> Result<()> {
+        let cents = ctx.accounts.open.lay_out(id, false, open_slots, step_slots, hopper)?;
+        let (from, to) = (ctx.accounts.open.payer.to_account_info(), ctx.accounts.vault.to_account_info());
+        transfer(CpiContext::new(ctx.accounts.open.system_program.key(), Transfer { from, to }), cents * LAMPORTS_PER_CENT)
     }
 
     /// Moves the table into the rollup, where moves cost nothing and the pusher can take a step every 100 ms.
     pub fn delegate_table(ctx: Context<DelegateTable>, id: u64) -> Result<()> {
-        let validator = ctx.remaining_accounts.first().map(|a| a.key());
         ctx.accounts.delegate_table(
             &ctx.accounts.payer,
             &[TABLE, id.to_le_bytes().as_ref()],
-            DelegateConfig { validator, ..Default::default() },
+            DelegateConfig { validator: Some(ROLLUP), ..Default::default() },
         )?;
         Ok(())
+    }
+
+    /// Puts SOL into the vault of a cash table and the same amount of coins into a purse.
+    pub fn deposit(ctx: Context<Deposit>, coins: u32) -> Result<()> {
+        require!((1..=10_000).contains(&coins), Refusal::BadPrice);
+        let cents = coins * ledge_game::COIN;
+        let (table, player, wallet) = (ctx.accounts.table.key(), ctx.accounts.player.key(), ctx.accounts.wallet.key());
+        ctx.accounts.purse.set_inner(Purse { table, player, wallet, cents });
+        let (from, to) = (ctx.accounts.wallet.to_account_info(), ctx.accounts.vault.to_account_info());
+        transfer(CpiContext::new(ctx.accounts.system_program.key(), Transfer { from, to }), cents as u64 * LAMPORTS_PER_CENT)
+    }
+
+    /// Carries the purse into the rollup, where the table is.
+    pub fn delegate_purse(ctx: Context<DelegatePurse>) -> Result<()> {
+        ctx.accounts.delegate_purse(
+            &ctx.accounts.wallet,
+            &[PURSE, ctx.accounts.table.key().as_ref(), ctx.accounts.player.key().as_ref()],
+            DelegateConfig { validator: Some(ROLLUP), ..Default::default() },
+        )?;
+        Ok(())
+    }
+
+    /// Takes a seat at a cash table with the money from the purse.
+    pub fn sit(ctx: Context<Sit>) -> Result<()> {
+        let purse = &mut ctx.accounts.purse;
+        ctx.accounts.table.load_mut()?.game_mut().sit(&purse.player.to_bytes(), purse.cents).map_err(Refusal::from)?;
+        purse.cents = 0;
+        Ok(())
+    }
+
+    /// Leaves a cash table: the money of the seat goes into the purse and the purse back to Solana.
+    pub fn stand(ctx: Context<Stand>) -> Result<()> {
+        let purse = &mut ctx.accounts.purse;
+        match ctx.accounts.table.load_mut()?.game_mut().leave(&purse.player.to_bytes()) {
+            Ok(cents) => purse.cents += cents,
+            // The money never reached a seat and is still in the purse.
+            Err(ledge_game::Refused::NoSeat | ledge_game::Refused::PracticeTable) => (),
+            Err(refused) => return Err(Refusal::from(refused).into()),
+        }
+        purse.exit(&ID)?;
+        MagicIntentBundleBuilder::new(
+            ctx.accounts.asker.to_account_info(),
+            ctx.accounts.magic_context.to_account_info(),
+            ctx.accounts.magic_program.to_account_info(),
+        )
+        .commit_and_undelegate(&[ctx.accounts.purse.to_account_info()])
+        .build_and_invoke()?;
+        Ok(())
+    }
+
+    /// Pays the purse out in SOL to the wallet that paid in, and closes it.
+    pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
+        let lamports = ctx.accounts.purse.cents as u64 * LAMPORTS_PER_CENT;
+        let (from, to) = (ctx.accounts.vault.to_account_info(), ctx.accounts.wallet.to_account_info());
+        let table = ctx.accounts.table.key();
+        let seeds: &[&[u8]] = &[VAULT, table.as_ref(), &[ctx.bumps.vault]];
+        transfer(CpiContext::new_with_signer(ctx.accounts.system_program.key(), Transfer { from, to }, &[seeds]), lamports)
     }
 
     pub fn join(ctx: Context<Play>) -> Result<()> {

@@ -3,6 +3,7 @@
 import type { Engine } from '../game/engine.ts'
 import type { Feed, Receipt } from '../game/feed.ts'
 import { hex, seatOf } from '../game/table.ts'
+import { CashDesk } from './cash.ts'
 import { nextMove, type Sent } from './clock.ts'
 import { playerKey } from './key.ts'
 import { LiveTable } from './live.ts'
@@ -27,6 +28,7 @@ export const tableFrom = (id: string | null) => (id && /^[1-9]\d{0,14}$/.test(id
 
 export class ChainFeed implements Feed {
   readonly me: string
+  cash?: CashDesk
   /** Hears about every move sent to keep the table going; for timing from the terminal. */
   onKept: ((move: 'close' | 'tick', receipt: Receipt, sentAt: number) => void) | null = null
   #key: Keypair
@@ -49,6 +51,15 @@ export class ChainFeed implements Feed {
     this.me = hex(key.publicKey.toBytes())
     this.#live = new LiveTable(endpoint, table)
     this.#timer = setInterval(() => this.#keepMoving(), 10)
+  }
+
+  /** Opens the cash desk once the table has shown that it plays for SOL. */
+  withCash() {
+    this.cash ??= new CashDesk(this.#key, this.#table, {
+      changed: () => { for (const fn of this.#live.watchers) fn() },
+      rollup: instruction => this.#send(instruction),
+      seated: () => this.latest !== null && seatOf(this.latest.table, this.me) !== undefined,
+    })
   }
 
   get latest() { return this.#live.latest }
@@ -103,5 +114,11 @@ export class ChainFeed implements Feed {
 
 export async function connect(_engine: Engine): Promise<Feed> {
   const query = new URLSearchParams(globalThis.location?.search)
-  return ChainFeed.open({ endpoint: endpointFrom(query.get('rpc')), table: tableFrom(query.get('table')), key: await playerKey() })
+  const feed = await ChainFeed.open({ endpoint: endpointFrom(query.get('rpc')), table: tableFrom(query.get('table')), key: await playerKey() })
+  const first = feed.watch(() => {
+    if (!feed.latest) return
+    first()
+    if (!feed.latest.table.practice) feed.withCash()
+  })
+  return feed
 }

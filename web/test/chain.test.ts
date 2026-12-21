@@ -8,6 +8,7 @@ import * as move from '../src/chain/moves.ts'
 import { REASONS } from '../src/game/engine.ts'
 
 const player = (await move.Keypair.fromSeed(new Uint8Array(32).fill(9))).publicKey
+const wallet = (await move.Keypair.fromSeed(new Uint8Array(32).fill(8))).publicKey
 const table = await move.tableAddress(1)
 const identity = await move.identityAddress()
 
@@ -16,7 +17,7 @@ const keys = (ix: move.TransactionInstruction) => ix.keys.map(k => [String(k.pub
 
 const all = {
   open_table: move.openTable(player, table, { id: 1, openSlots: 500, stepSlots: 11, hopper: 200 }),
-  delegate_table: await move.delegateTable(player, table, 1, move.VRF),
+  delegate_table: await move.delegateTable(player, table, 1),
   join: move.join(player, table),
   drop_coin: move.dropCoin(player, table, 3),
   buy: move.buy(player, table, 5, 100, 730),
@@ -25,6 +26,11 @@ const all = {
   tick: move.tick(table),
   checkpoint: move.checkpoint(player, table),
   bring_home: move.bringHome(player, table),
+  deposit: await move.deposit(wallet, player, table, 50),
+  delegate_purse: await move.delegatePurse(wallet, player, table),
+  sit: await move.sit(player, table),
+  stand: await move.stand(player, table),
+  withdraw: await move.withdraw(wallet, player, table),
 }
 
 test('discriminators are the hashes of the instruction names', () => {
@@ -52,9 +58,8 @@ test('accounts come in the order the program takes them', () => {
     [p, true, true], [t, false, true], [String(move.ORACLE_QUEUE), false, true], [String(identity), false, false],
     [String(move.VRF), false, false], ['SysvarS1otHashes111111111111111111111111111', false, false], ['11111111111111111111111111111111', false, false],
   ])
-  assert.equal(all.delegate_table.keys.length, 9)
+  assert.equal(all.delegate_table.keys.length, 8)
   assert.equal(String(all.delegate_table.keys[4]!.pubkey), t)
-  assert.equal(String(all.delegate_table.keys[8]!.pubkey), String(move.VRF))
 })
 
 const idl = new URL('../src/chain/ledge.json', import.meta.url)
@@ -65,8 +70,7 @@ test('instructions agree with the IDL of the program', { skip: !existsSync(idl) 
     const wanted = instructions.find(i => i.name === name)
     assert.ok(wanted, name)
     assert.deepEqual([...ix.data.subarray(0, 8)], wanted.discriminator, name)
-    // The validator of `delegate_table` rides along as a remaining account.
-    assert.equal(ix.keys.length, wanted.accounts.length + (name === 'delegate_table' ? 1 : 0), name)
+    assert.equal(ix.keys.length, wanted.accounts.length, name)
     wanted.accounts.forEach((account, i) => {
       const at = `${name}.${account.name}`
       assert.equal(ix.keys[i]!.isSigner, !!account.signer, at)

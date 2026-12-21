@@ -1,0 +1,31 @@
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource/alfa-slab-one/latin.css';
+
+:root {
+  --night: #10231f;
+  --night-line: #2c4a42;
+  --felt: #1d5a4c;
+  --brass: #c8963e;
+  --brass-dark: #7a5517;
+  --cream: #f3e9d2;
+  --cream-shade: #e4d6b8;
+  --on-night: #b9c6bb;
+  --ink: #1b2a27;
+  --ink-soft: #4d5a52;
+  --signal: #d8412f;
+  --signal-fill: #cf3a28;
+  --signal-dark: #a92c1d;
+
+  --text: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --slab: 'Alfa Slab One', 'Rockwell', serif;
+
+  --small: 13px;
+  --body: 15px;
+  --lead: 17px;
+
+  --gap: 12px;
+  --side: 278px;
+  --radius: 6px;
+  --quick: 160ms;
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+}

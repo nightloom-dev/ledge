@@ -27,6 +27,12 @@ export const DISCRIMINATORS = {
   tick: [92, 79, 44, 8, 101, 80, 63, 15],
   checkpoint: [213, 200, 19, 204, 240, 143, 184, 252],
   bring_home: [16, 160, 103, 217, 204, 71, 238, 26],
+  open_cash_table: [40, 20, 245, 162, 154, 126, 226, 197],
+  deposit: [242, 35, 198, 137, 82, 225, 242, 182],
+  delegate_purse: [83, 243, 254, 116, 64, 189, 253, 244],
+  sit: [45, 56, 130, 121, 149, 249, 90, 216],
+  stand: [215, 119, 10, 61, 97, 252, 126, 243],
+  withdraw: [183, 18, 70, 156, 148, 109, 161, 34],
 }
 
 /** Discriminator, then each argument as `[value, bytes]`, little endian. */
@@ -69,16 +75,39 @@ export const checkpoint = settle('checkpoint')
 /** Writes the table to Solana and takes it out of the rollup. Only who opened the table may ask. */
 export const bringHome = settle('bring_home')
 
-export const openTable = (who: PublicKey, table: PublicKey, t: { id: number; openSlots: number; stepSlots: number; hopper: number }) =>
-  call(encode('open_table', [t.id, 8], [t.openSlots, 2], [t.stepSlots, 2], [t.hopper, 4]), [payer(who), write(table), read(SYSTEM)])
+type Setup = { id: number; openSlots: number; stepSlots: number; hopper: number }
+const setup = (t: Setup): [number, number][] => [[t.id, 8], [t.openSlots, 2], [t.stepSlots, 2], [t.hopper, 4]]
+export const openTable = (who: PublicKey, table: PublicKey, t: Setup) =>
+  call(encode('open_table', ...setup(t)), [payer(who), write(table), read(SYSTEM)])
+/** The one who opens a cash table pays for every coin on it. */
+export const openCashTable = async (who: PublicKey, table: PublicKey, t: Setup) =>
+  call(encode('open_cash_table', ...setup(t)), [payer(who), write(table), read(SYSTEM), write(await vaultAddress(table))])
 
-export async function delegateTable(who: PublicKey, table: PublicKey, id: number, validator: PublicKey) {
-  const of = (tag: string, program: PublicKey) => pda([text(tag), table.toBytes()], program)
-  return call(encode('delegate_table', [id, 8]), [
-    payer(who), write(await of('buffer', PROGRAM)), write(await of('delegation', DELEGATION)), write(await of('delegation-metadata', DELEGATION)),
-    write(table), read(PROGRAM), read(DELEGATION), read(SYSTEM), read(validator),
-  ])
-}
+/** What the delegation program wants to see beside the account itself. */
+const delegation = async (account: PublicKey) => [
+  write(await pda([text('buffer'), account.toBytes()])),
+  write(await pda([text('delegation'), account.toBytes()], DELEGATION)),
+  write(await pda([text('delegation-metadata'), account.toBytes()], DELEGATION)),
+  write(account), read(PROGRAM), read(DELEGATION), read(SYSTEM),
+]
+export const delegateTable = async (who: PublicKey, table: PublicKey, id: number) =>
+  call(encode('delegate_table', [id, 8]), [payer(who), ...await delegation(table)])
+
+const vaultAddress = (table: PublicKey) => pda([text('vault'), table.toBytes()])
+export const purseAddress = (table: PublicKey, player: PublicKey) => pda([text('purse'), table.toBytes(), player.toBytes()])
+/** A purse is a discriminator, the table, the player, the wallet that paid in and the cents. */
+export const walletOfPurse = (data: Uint8Array) => new PublicKey(data.slice(72, 104))
+
+export const deposit = async (wallet: PublicKey, player: PublicKey, table: PublicKey, coins: number) =>
+  call(encode('deposit', [coins, 4]), [payer(wallet), signer(player), read(table), write(await purseAddress(table, player)), write(await vaultAddress(table)), read(SYSTEM)])
+export const delegatePurse = async (wallet: PublicKey, player: PublicKey, table: PublicKey) =>
+  call(encode('delegate_purse'), [payer(wallet), signer(player), read(table), ...await delegation(await purseAddress(table, player))])
+export const sit = async (player: PublicKey, table: PublicKey) =>
+  call(encode('sit'), [signer(player), write(table), write(await purseAddress(table, player))])
+export const stand = async (player: PublicKey, table: PublicKey) =>
+  call(encode('stand'), [payer(player), write(table), write(await purseAddress(table, player)), read(MAGIC), write(MAGIC_CONTEXT)])
+export const withdraw = async (wallet: PublicKey, player: PublicKey, table: PublicKey) =>
+  call(encode('withdraw'), [write(wallet), read(table), write(await purseAddress(table, player)), write(await vaultAddress(table)), read(SYSTEM)])
 
 /** Why a transaction failed: the program's `Custom: 6000 + n` is `REASONS[n]`. */
 export function reasonOf(err: unknown): Reason {

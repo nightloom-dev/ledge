@@ -17,18 +17,21 @@ test('a table reads back what was written', () => {
   engine.wasm.close(0)
   engine.give(new Uint8Array(32).fill(77)).wasm.land(0)
   while (engine.read().phase === 'pushing') engine.wasm.tick()
-  const { deadline } = engine.read()
-  assert.equal(engine.give(key).wasm.buy(deadline - 1, 5, 100, 730), 0)
+  const { deadline, slots } = engine.read()
+  // One of the regulars may have been faster: any slot the player can pay for will do.
+  const slot = slots.findIndex(s => s.price <= 1000)
+  const { price } = slots[slot]!
+  assert.equal(engine.give(key).wasm.buy(deadline - 1, slot, price, 730), 0)
   assert.equal(engine.wasm.drop_coin(deadline - 1, 3 * 1024), 0)
   const table = readTable(engine.bytes)
-  assert.deepEqual(table.slots[5], { price: 730, paid: 100, earned: 0, owner: hex(key) })
-  assert.equal(seatOf(table, hex(key))?.cents, 1800)
+  assert.deepEqual(table.slots[slot], { price: 730, paid: price, earned: 0, owner: hex(key) })
+  assert.equal(seatOf(table, hex(key))?.cents, 1900 - price)
   assert.equal(table.round, 1)
-  assert.equal(table.drops, 1)
+  assert.equal(table.drops, 4, 'the player and the three regulars')
   assert.equal(table.phase, 'open')
   assert.equal(table.openSlots, 500)
   assert.ok(table.coins.some(c => c.x === 3 && c.y === 0.5))
-  assert.equal(table.coins.reduce((sum, c) => sum + c.value * 100, 0) + table.hopper + 1800, table.issued)
+  assert.equal(table.coins.reduce((sum, c) => sum + c.value * 100, 0) + table.hopper + table.seats.reduce((sum, s) => sum + s.cents, 0), table.issued)
 })
 
 test('a replayed push ends where the rules end', () => {
