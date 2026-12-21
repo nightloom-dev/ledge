@@ -15,8 +15,6 @@ export interface View {
   each(fn: (now: number, dt: number) => boolean): void
   /** A ray from the eye through a point of the browser window. */
   cast(clientX: number, clientY: number): THREE.Raycaster
-  /** Where a point of the machine is in the browser window, in CSS pixels. */
-  screen(point: THREE.Vector3): { x: number; y: number }
   /** Moves the camera a little closer for as long as something is going on. */
   breathe(closer: boolean): void
   /** Leans the camera a little towards the pointer; null lets it come back. */
@@ -132,7 +130,7 @@ export function createView(host: HTMLElement, bounds: readonly [number, number, 
   let frame = 0
   let last = 0
   let changed = true
-  /** Rises when more than one frame in five of a scene in motion comes late. */
+  /** How many more frames were late than on time. */
   let late = 0
   const live = () => {
     measure()
@@ -156,8 +154,8 @@ export function createView(host: HTMLElement, bounds: readonly [number, number, 
       busy = true
     }
     if (busy) {
-      late = Math.max(0, late + (spent > 21 && spent < 200 ? 4 : -1))
-      if (late > 40) {
+      late = Math.max(0, late + (spent > 21 && spent < 200 ? 1 : -1))
+      if (late > 24) {
         late = 0
         picture.coarser()
       }
@@ -193,11 +191,6 @@ export function createView(host: HTMLElement, bounds: readonly [number, number, 
       ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2)
       raycaster.setFromCamera(ndc, camera)
       return raycaster
-    },
-    screen(at) {
-      const rect = canvas.getBoundingClientRect()
-      point.copy(at).project(camera)
-      return { x: rect.left + ((point.x + 1) * rect.width) / 2, y: rect.top + ((1 - point.y) * rect.height) / 2 }
     },
     breathe(closer) {
       closeTo = closer && !calm ? 1 : 0

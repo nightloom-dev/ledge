@@ -30,10 +30,6 @@ export interface Stage {
   play(push: Push, stepMs: number): Promise<void>
   /** Marks a plate as chosen, or none. */
   choose(slot: number | null): void
-  /** Where the middle of the key of a slot is in the browser window, in CSS pixels, for a panel next to it. */
-  plate(slot: number): { x: number; y: number }
-  /** The box around that key on the screen, in CSS pixels, for a panel that grows out of it. */
-  key(slot: number): { x: number; y: number; w: number; h: number }
   /** Turns the sound off or back on. It starts on, and is heard from the player's first touch. */
   mute(on: boolean): void
   dispose(): void
@@ -181,13 +177,6 @@ export function createStage(host: HTMLElement, events: StageEvents): Stage {
     choose(slot) {
       plates.choose(slot)
       view.wake()
-    },
-    plate: slot => view.screen(plates.face(slot)[4]!),
-    key(slot) {
-      const at = plates.face(slot).map(corner => view.screen(corner))
-      const [xs, ys] = [at.map(p => p.x), at.map(p => p.y)]
-      const [x, y] = [Math.min(...xs), Math.min(...ys)]
-      return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
     },
     mute: on => sound.mute(on),
     dispose() {

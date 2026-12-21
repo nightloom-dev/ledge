@@ -65,7 +65,7 @@ export class Still {
 
   /** The GPU cannot keep up: from now on a frame in motion has fewer pixels. The still picture stays as fine as the screen. */
   coarser() {
-    this.#fine = Math.max(0.67, this.#fine * 0.9)
+    this.#fine = Math.max(0.67, this.#fine * 0.82)
     this.#live.setSize(Math.round(this.#one.width * this.#fine), Math.round(this.#one.height * this.#fine))
   }
 

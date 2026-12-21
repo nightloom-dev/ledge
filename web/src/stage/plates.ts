@@ -176,14 +176,6 @@ export class Plates {
     return found ? this.#bodies.indexOf(found.object as THREE.Mesh) >> 1 : null
   }
 
-  /** The corners of the face of a key and its middle, last. */
-  face(slot: number): THREE.Vector3[] {
-    const key = this.#keys[slot]!
-    key.cap.updateWorldMatrix(true, false)
-    const [x, y] = [(WIDE - GAP) / 2, KEY / 2]
-    return [[-x, -y], [x, -y], [x, y], [-x, y], [0, 0]].map(([a, b]) => new THREE.Vector3(a, b, TALL).applyMatrix4(key.cap.matrixWorld))
-  }
-
   /** A slot has just caught a coin worth `amount`. */
   plus(slot: number, amount: number) {
     const [key, plus, owner] = [this.#keys[slot], this.#pluses[slot], this.#slots[slot]?.owner]
