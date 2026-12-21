@@ -29,10 +29,18 @@ interface Piece extends Lie {
   slides: boolean
   /** Whether its landing has been heard. */
   rang: boolean
-  /** The pose it is moving to. */
+  /** The pose the pile gives it; that pose without its jumps, which is what is drawn; and how fast the second changes. */
   goal: Lie
+  soft: Lie
+  rate: Record<(typeof LIE)[number], number>
+  /** How fast it is drawn moving, in coins a second. */
+  vx: number
+  vy: number
 }
 
+const LIE = ['x', 'y', 'lift', 'sx', 'sy'] as const
+/** How fast a coin follows the pile, a second. */
+const FOLLOWS = 30
 const FALL = 0.36
 const BOUNCE = 0.15
 /** A coin dropped into the machine slides out under the bar on top of the pusher, this high above the shelf, and falls off its front. */
@@ -70,7 +78,7 @@ export class Shelf {
       const kind = kindOf(coin.value)
       const lie = { x: coin.x, y: coin.y, thick: THICK[kind]!, lift: 0, sx: 0, sy: 0 }
       const since = falling ? now + (spread ? coin.y * spread + Math.random() * 140 : 0) : 0
-      this.#pieces.set(coin.id, { ...lie, goal: { ...lie }, id: coin.id, value: coin.value, kind, at: { x: coin.x, y: coin.y }, born: this.#born++, since, slides: !spread && coin.y < 1.6, rang: false })
+      this.#pieces.set(coin.id, { ...lie, goal: { ...lie }, soft: { ...lie }, rate: { x: 0, y: 0, lift: 0, sx: 0, sy: 0 }, vx: 0, vy: 0, id: coin.id, value: coin.value, kind, at: { x: coin.x, y: coin.y }, born: this.#born++, since, slides: !spread && coin.y < 1.6, rang: false })
     }
     for (const id of this.#pieces.keys()) if (!kept.has(id)) changed = this.#pieces.delete(id)
     this.#order = [...this.#pieces.values()].sort((a, b) => a.born - b.born)
@@ -89,7 +97,7 @@ export class Shelf {
     for (const coin of to) {
       const piece = this.#pieces.get(coin.id)
       const start = from.get(coin.id)
-      if (!piece || !start || piece.since) continue
+      if (!piece || !start) continue
       piece.at.x = start.x + (coin.x - start.x) * f
       piece.at.y = start.y + (coin.y - start.y) * f
     }
@@ -97,7 +105,7 @@ export class Shelf {
   }
 
   /** Where a coin is drawn, for one that is about to leave the shelf. */
-  find = (id: number): Lie | undefined => this.#pieces.get(id)
+  find = (id: number): (Lie & { vx: number; vy: number }) | undefined => this.#pieces.get(id)
 
   /** Works out who lies on whom and how, those still in the air as if they had landed. */
   #arrange(back: number) {
@@ -127,20 +135,24 @@ export class Shelf {
 
   /** The pose of a coin on its way in, `t` seconds after it set out. False once it lies still. */
   #fall(piece: Piece, t: number, back: number, landed: (piece: Piece) => void): boolean {
-    const { goal, slides } = piece
+    const { soft, slides } = piece
     const long = slides ? SLIDE : FALL
-    const { x, lift, sx, sy } = goal
-    Object.assign(piece, { x, y: goal.y, lift, sx, sy })
+    const { lift, sx, sy } = soft
+    Object.assign(piece, soft)
+    // It slides out fast and runs out as it settles, so that it never stops dead.
+    const start = -0.62
+    const way = soft.y - start
+    if (slides) piece.y = start + way * (1 - (1 - Math.min(1, t / (long + BOUNCE))) ** 2)
     if (t >= long && !piece.rang) { landed(piece); piece.rang = true }
     if (t >= long + BOUNCE) return false
     if (t >= long) {
       const up = (t - long) / BOUNCE
       piece.lift += (slides ? 0.07 : 0.13) * 4 * up * (1 - up)
     } else if (slides) {
-      const start = -0.62
-      piece.y = start + (goal.y - start) * (t / long) ** 0.85
       // Half way over the front of the pusher it tips off.
-      const off = Math.min(1, Math.max(0, (piece.y - back - 0.05) / Math.max(0.1, goal.y - back - 0.05)))
+      const over = Math.min(0.8, Math.max(0, (back + 0.05 - start) / Math.max(0.2, way)))
+      const tips = (long + BOUNCE) * (1 - Math.sqrt(1 - over))
+      const off = Math.max(0, (t - tips) / (long - tips))
       piece.lift = HIGH + (lift - HIGH) * off ** 2
       piece.sx = sx * off
       piece.sy = sy * off - 0.75 * Math.sin(Math.PI * off)
@@ -158,20 +170,25 @@ export class Shelf {
     let busy = false
     if (this.#moved) this.#arrange(back)
     this.#moved = false
-    const near = 1 - Math.exp(-dt * 22)
+    const near = Math.exp(-dt * FOLLOWS)
     for (const piece of this.#order) {
+      const { goal, soft, rate, x, y } = piece
+      for (const key of LIE) {
+        // A damped spring: it sets out and stops softly.
+        const way = soft[key] - goal[key]
+        const push = rate[key] + FOLLOWS * way
+        soft[key] = goal[key] + (way + push * dt) * near
+        rate[key] = (rate[key] - FOLLOWS * push * dt) * near
+        if (Math.abs(way) < 4e-4 && Math.abs(rate[key]) < 8e-3) [soft[key], rate[key]] = [goal[key], 0]
+        else busy = true
+      }
       if (piece.since) {
         busy = true
         const t = (now - piece.since) / 1000
         if (t < 0) continue
         if (!this.#fall(piece, t, back, landed)) piece.since = 0
-      } else {
-        for (const key of ['x', 'y', 'lift', 'sx', 'sy'] as const) {
-          const way = piece.goal[key] - piece[key]
-          if (Math.abs(way) < 4e-4) piece[key] = piece.goal[key]
-          else { piece[key] += way * near; busy = true }
-        }
-      }
+      } else Object.assign(piece, soft)
+      if (dt) [piece.vx, piece.vy] = [(piece.x - x) / dt, (piece.y - y) / dt]
       turn.setFromAxisAngle(UP, yawOf(piece.id))
       if (piece.sx || piece.sy) turn.premultiply(lean.setFromUnitVectors(UP, normal.set(-piece.sx, 1, -piece.sy).normalize()))
       put(piece.kind, position.set(piece.x - WIDTH / 2, piece.thick / 2 + piece.lift + (piece.id % 5) * 0.0015, piece.y - DEPTH / 2), turn, toneOf(piece.id))
