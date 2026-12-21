@@ -1,0 +1,83 @@
+@property --turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+
+.console { display: grid; grid-template-columns: 212px minmax(0, 1fr) auto; align-items: center; gap: 0 26px; min-height: 108px; padding: 12px 14px 14px 18px; border-radius: 26px; }
+
+.clock { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; align-items: center; }
+.clock .counter { grid-row: 1 / 4; font-size: 54px; }
+.clock .drum { border-radius: 10px; }
+.clock:not([data-phase='open']) .drum { color: #6d6c69; }
+.clock strong { font-size: 18px; font-weight: 800; letter-spacing: -0.015em; white-space: nowrap; }
+.clock ol { display: grid; grid-template-columns: 4fr 3fr 3fr; padding-left: 1px; }
+.clock li { font-size: var(--small); line-height: 17px; color: var(--ink-soft); }
+.clock li[aria-current] { color: var(--ink); font-weight: 800; }
+.track { position: relative; height: 16px; margin: 7px 0 5px; padding: 0 12px; border-radius: 8px; }
+.clock .track { background: linear-gradient(90deg, transparent calc(40% - 1px), #83817f 0 calc(40% + 1px), transparent 0 calc(70% - 1px), #83817f 0 calc(70% + 1px), transparent 0), linear-gradient(#222327, var(--well) 30%, #33343a); }
+.track i { position: relative; display: block; width: 0; height: 100%; }
+.clock .track i { transition: left 100ms linear, --turn 100ms linear; }
+.track .coin { position: absolute; left: -13px; top: -5px; width: 26px; height: 26px; border-radius: 50%; filter: drop-shadow(1px 3px 2px #000000a6); }
+.track .coin > * { transform-origin: 50% 50%; transform: rotate(var(--turn)); }
+
+.tip { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.tip p { display: flex; align-items: center; gap: 13px; font-size: var(--lead); line-height: 1.22; font-weight: 620; text-wrap: pretty; }
+.tip .coin { width: 44px; height: 44px; filter: drop-shadow(1px 3px 2px rgb(var(--shade) / 0.4)); }
+.tip .joy { font-size: 24px; font-weight: 800; letter-spacing: -0.015em; }
+.offer { flex: none; display: grid; justify-items: start; padding: 8px 15px 9px 14px; border-radius: 13px; line-height: 1.15; }
+.offer b { display: flex; align-items: center; gap: 6px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+.offer .coin { width: 21px; height: 21px; filter: none; }
+
+.main { display: grid; align-content: center; width: 100%; min-width: 176px; min-height: 66px; padding: 8px 18px 9px; font-size: 25px; font-weight: 800; line-height: 1.1; letter-spacing: -0.018em; color: var(--ink); }
+.main small { display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 20px; margin-top: 3px; font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.main kbd { padding: 0 7px 1px; border: 1.5px solid #1d1e2280; border-radius: 6px; font: inherit; font-size: 13px; }
+a.main { text-decoration: none; }
+.main:disabled { --c: #e2dcd2; color: var(--ink-soft); --rise: 1px; transform: translateY(5px); cursor: default; }
+
+/* The panel of a chosen slot: a header in the colour of its key, and the console below it. */
+.console[data-slot] { grid-template-columns: 212px 164px minmax(0, 1fr) auto; gap: 11px 22px; padding-top: 0; animation: from-below 520ms var(--out) backwards, grow 190ms var(--out); }
+/* The negative sides leave room for the shadow of the panel. */
+@keyframes grow { from { clip-path: inset(44px -60px -60px round 26px); } to { clip-path: inset(0 -60px -60px round 26px); } }
+.console[data-slot] .clock { grid-row: 2; }
+.slot { display: contents; }
+.slot header {
+  grid-column: 1 / -1; grid-row: 1; display: flex; align-items: baseline; gap: 9px; margin: 0 -14px 0 -18px; padding: 6px 12px 7px 20px; border-radius: 26px 26px 0 0;
+  background: color-mix(in oklab, var(--c), #241a12 4%); color: var(--on);
+  box-shadow: inset 1px 1.5px 0 #ffffff73, inset -1px 0 0 #241a1226, 0 1.5px 0 color-mix(in oklab, var(--c), #241a12 34%); animation: unfold 200ms 60ms var(--out) backwards;
+}
+@keyframes unfold { from { opacity: 0; transform: translateY(100%); } }
+.slot header > * { white-space: nowrap; }
+.slot h2 { font-size: 23px; font-weight: 800; letter-spacing: -0.02em; }
+.slot header span { font-size: 17px; font-weight: 600; }
+.slot header p { display: flex; align-items: center; gap: 7px; margin-left: auto; font-size: 17px; font-weight: 600; }
+.slot header b { font-size: 25px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.slot header .coin { width: 24px; height: 24px; }
+.close { align-self: center; display: grid; place-items: center; width: 34px; height: 34px; margin: -4px 0; border-radius: 10px; }
+.close:hover { background: #ffffff33; }
+.close svg { width: 13px; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+
+.brought figcaption { white-space: nowrap; font-size: 15px; line-height: 20px; color: var(--ink-soft); }
+.brought b { color: var(--ink); font-weight: 750; }
+.bars { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 58px; margin-top: 6px; padding: 3px 7px 5px; direction: rtl; }
+.bars span { display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; text-align: center; font-size: 13px; line-height: 14px; font-variant-numeric: tabular-nums; }
+.bars span b { margin: 0 -4px; color: var(--on-well-soft); }
+.bars span:first-child b { color: var(--on-well); }
+.bars i { flex-shrink: 1; min-height: 2px; border-radius: 2px 2px 0 0; background: #8f8d88; }
+.bars span:first-child i { background: var(--on-well); }
+.bars .unseen i { height: 2px; background: #ffffff1f; }
+
+.ask { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 6px 13px; align-items: center; }
+.ask label { grid-column: 1 / 3; grid-row: 1; justify-self: start; font-size: 17px; font-weight: 780; line-height: 20px; }
+.ask #rent { grid-column: 1 / 3; grid-row: 1; justify-self: end; font-size: 15px; line-height: 20px; color: var(--ink-soft); }
+.ask #rent b { color: var(--ink); font-weight: 750; font-variant-numeric: tabular-nums; }
+.ask #ask { width: 100%; height: 38px; border: 0; padding: 0; text-align: center; font-size: 23px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; appearance: textfield; }
+.ask #ask::-webkit-inner-spin-button { appearance: none; }
+.ask > p:last-child { grid-column: 1 / 3; font-size: 14px; line-height: 17px; color: var(--ink-soft); }
+.ask > .refused { color: var(--bad) !important; }
+.slider { width: 100%; height: 30px; margin: 0; background: none; appearance: none; cursor: grab; }
+.slider:active { cursor: grabbing; }
+/* The ring goes round the coin, not round the whole track. */
+.slider:focus-visible { outline: 0; }
+:root[data-keys] .slider:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--ink); outline-offset: 1px; }
+:root[data-keys] .slider:focus-visible::-moz-range-thumb { outline: 3px solid var(--ink); outline-offset: 1px; }
+.slider::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--mine) calc(var(--at) * 100%), transparent 0), linear-gradient(#222327, var(--well)); box-shadow: inset 1px 2px 4px #0000008c, 0.5px 1.5px 0 #fff; }
+.slider::-moz-range-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--mine) calc(var(--at) * 100%), transparent 0), linear-gradient(#222327, var(--well)); }
+.slider::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -8px; border-radius: 50%; background: var(--coin); box-shadow: 0 2px 0 #b8b1a5, 2px 5px 5px #00000073; }
+.slider::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--coin); box-shadow: 0 2px 0 #b8b1a5, 2px 5px 5px #00000073; }

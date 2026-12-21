@@ -1,164 +1,112 @@
-// Strikes the three coins: a gold 1, an emerald-rimmed 5 and the ruby 20. Faces are painted, then pressed into relief.
+// Moulds the three coins: thick discs with a raised rim and a number cut into them. A 1 is white, a 5 yellow, a 20 blue, twice as thick and polished.
 
 import * as THREE from 'three'
-import { colourMap, CREAM, lateFonts, normalMap, paint, SLAB } from './textures.ts'
+import { lit } from './material.ts'
+import { INK, printed, SANS } from './textures.ts'
 
 /** Thickness of a coin by kind, in coin diameters. */
-export const THICK = [0.15, 0.15, 0.3] as const
-export const RADIUS = 0.492
+export const THICK = [0.2, 0.25, 0.4] as const
+/** A little under half a diameter, so that neighbours keep a gap of shadow between them. */
+export const RADIUS = 0.468
 export const kindOf = (value: number) => (value >= 20 ? 2 : value >= 5 ? 1 : 0)
 
 const S = 256
-const C = S / 2
-const GOLD = '#f6c851'
-const PALE = '#ffeaa8'
-const LABEL = ['1', '5', '20'] as const
-const grey = (v: number) => `rgb(${v},${v},${v})`
-/** Roughness goes to green and metalness to blue, where the material reads them. */
-const surface = (rough: number, metal: number) => `rgb(0,${Math.round(rough * 255)},${metal * 255})`
+const LOOK = [
+  { label: '1', size: 176, inner: 0.77, rim: '#f6f3ee', face: '#e3dfd8', print: INK, notches: 0 },
+  { label: '5', size: 156, inner: 0.72, rim: '#ffbf0d', face: '#ffd84f', print: INK, notches: 10 },
+  { label: '20', size: 126, inner: 0.74, rim: '#1238cf', face: '#2458f5', print: '#ffffff', notches: 12 },
+] as const
 
-type G = CanvasRenderingContext2D
-
-function disc(g: G, r: number, style: string | CanvasGradient, x = C, y = C) {
-  g.fillStyle = style
-  g.beginPath()
-  g.arc(x, y, r * C, 0, Math.PI * 2)
-  g.fill()
-}
-
-function ring(g: G, inner: number, outer: number, style: string) {
-  g.strokeStyle = style
-  g.lineWidth = (outer - inner) * C
-  g.beginPath()
-  g.arc(C, C, ((inner + outer) / 2) * C, 0, Math.PI * 2)
-  g.stroke()
-}
-
-function beads(g: G, r: number, count: number, size: number, style: string) {
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2
-    disc(g, size, style, C + Math.cos(a) * r * C, C + Math.sin(a) * r * C)
+/** Seen from above, the picture covers the coin: rim, sunk face, number. The light in it comes from the upper left, like the lamp. */
+const face = (kind: number) => printed(S, S, g => {
+  const { label, size, inner, rim, face, print, notches } = LOOK[kind]!
+  const middle = S / 2
+  const r = inner * middle
+  const across = (stops: [number, string][], reach: number) => {
+    const gradient = g.createLinearGradient(middle - reach, middle - reach, middle + reach, middle + reach)
+    for (const [at, colour] of stops) gradient.addColorStop(at, colour)
+    return gradient
   }
-}
-
-function inlays(g: G, inner: number, outer: number, style: string) {
-  g.strokeStyle = style
-  g.lineWidth = (outer - inner) * C
-  for (let i = 0; i < 6; i++) {
+  const ring = (radius: number, width: number, style: string | CanvasGradient) => {
+    g.strokeStyle = style
+    g.lineWidth = width
     g.beginPath()
-    g.arc(C, C, ((inner + outer) / 2) * C, (i / 6) * Math.PI * 2 - 0.17, (i / 6) * Math.PI * 2 + 0.17)
+    g.arc(middle, middle, radius, 0, Math.PI * 2)
     g.stroke()
   }
-}
-
-function numeral(g: G, kind: number, style: string, outline?: string) {
-  g.font = `400 ${[150, 118, 104][kind]}px ${SLAB}`
+  g.fillStyle = rim
+  g.fillRect(0, 0, S, S)
+  // Marks pressed into the rim: ten on a 5, twelve white ones on a 20.
+  for (let i = 0; i < notches; i++) {
+    g.save()
+    g.translate(middle, middle)
+    g.rotate(((i + 0.5) / notches) * Math.PI * 2)
+    g.fillStyle = kind === 2 ? '#ffffff' : '#c98a00'
+    g.beginPath()
+    if (kind === 2) g.roundRect(r + 9, -9, middle - r, 18, 5)
+    else g.roundRect(r + 11, -3.5, middle - r, 7, 3)
+    g.fill()
+    g.restore()
+  }
+  g.fillStyle = face
+  g.beginPath()
+  g.arc(middle, middle, r, 0, Math.PI * 2)
+  g.fill()
+  // The step down from the rim: in shadow towards the lamp, lit on the far side.
+  ring(r - 7, 14, across([[0, 'rgba(20,12,0,0.30)'], [0.42, 'rgba(20,12,0,0.05)'], [0.6, 'rgba(255,255,255,0)'], [1, 'rgba(255,255,255,0.35)']], r * 0.72))
+  ring(r, 4, across([[0, 'rgba(20,12,0,0.55)'], [0.5, 'rgba(20,12,0,0.12)'], [0.62, 'rgba(255,255,255,0.2)'], [1, 'rgba(255,255,255,0.95)']], r * 0.72))
+  g.font = `800 ${size}px ${SANS}`
+  g.letterSpacing = '-5px'
   g.textAlign = 'center'
   g.textBaseline = 'alphabetic'
-  const box = g.measureText(LABEL[kind]!)
-  const y = C + (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2
-  if (outline) {
-    g.strokeStyle = outline
-    g.lineWidth = 7
-    g.lineJoin = 'round'
-    g.strokeText(LABEL[kind]!, C, y)
-  }
-  g.fillStyle = style
-  g.fillText(LABEL[kind]!, C, y)
+  const box = g.measureText(label)
+  const [x, y] = [middle + (box.actualBoundingBoxLeft - box.actualBoundingBoxRight) / 2, middle + (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2]
+  // Cut into the plastic: the far wall of the cut catches the light, the near one is dark.
+  g.fillStyle = kind === 2 ? 'rgba(150,180,255,0.9)' : 'rgba(255,255,255,0.95)'
+  g.fillText(label, x + 3, y + 3.5)
+  g.fillStyle = kind === 2 ? 'rgba(4,16,90,0.75)' : 'rgba(60,40,10,0.35)'
+  g.fillText(label, x - 2, y - 2.5)
+  g.fillStyle = print
+  g.fillText(label, x, y)
+})
+
+function mould(thick: number): THREE.BufferGeometry {
+  const [h, r, round] = [thick / 2, RADIUS, 0.05]
+  // From the middle of the top outwards to the side; the bottom mirrors it. A coin is 45 pixels wide on the screen:
+  // the step inside the rim is painted, for triangles smaller than a pixel cost more than anything else here.
+  const half: [number, number][] = [[0, h], [r - round - 0.002, h], [r - round, h], [r - round * 0.29, h - round * 0.29], [r, h - round]]
+  // The picture turns over half way down the side: two points close together keep it off the side.
+  half.push([r, 0.002])
+  const points = [...half.map(([x, y]) => new THREE.Vector2(x, -y)), ...half.toReversed().map(([x, y]) => new THREE.Vector2(x, y))]
+  const shape = new THREE.LatheGeometry(points, 32)
+  const at = shape.getAttribute('position')
+  const uv = shape.getAttribute('uv')
+  for (let i = 0; i < at.count; i++) uv.setXY(i, 0.5 + at.getX(i) / (2 * r), 0.5 - (Math.sign(at.getY(i)) * at.getZ(i)) / (2 * r))
+  return shape
 }
 
-/** Three passes over the same drawing: what colour it is, how high it stands, how it shines. */
-const FACES: ((g: G, pass: 'colour' | 'height' | 'surface') => void)[] = [
-  (g, pass) => {
-    const pick = (colour: string, height: number, rough: number) => (pass === 'colour' ? colour : pass === 'height' ? grey(height) : surface(rough, 1))
-    disc(g, 1, pick(GOLD, 235, 0.22))
-    disc(g, 0.86, pick('#dcab3c', 95, 0.34))
-    ring(g, 0.78, 0.81, pick(GOLD, 170, 0.25))
-    beads(g, 0.69, 32, 0.03, pick(GOLD, 200, 0.22))
-    numeral(g, 0, pick(PALE, 245, 0.16))
-  },
-  (g, pass) => {
-    const metal = (colour: string, height: number) => (pass === 'colour' ? colour : pass === 'height' ? grey(height) : surface(0.24, 1))
-    const glaze = (colour: string, height: number) => (pass === 'colour' ? colour : pass === 'height' ? grey(height) : surface(0.2, 0))
-    disc(g, 1, metal(GOLD, 230))
-    ring(g, 0.6, 0.9, glaze('#0b8f69', 120))
-    inlays(g, 0.6, 0.9, glaze(CREAM, 130))
-    ring(g, 0.55, 0.6, metal(GOLD, 215))
-    disc(g, 0.55, glaze(CREAM, 110))
-    numeral(g, 1, glaze('#0a6a4f', 150))
-  },
-  (g, pass) => {
-    const metal = (colour: string, height: number) => (pass === 'colour' ? colour : pass === 'height' ? grey(height) : surface(0.2, 1))
-    disc(g, 1, metal(GOLD, 240))
-    beads(g, 0.9, 44, 0.03, metal(PALE, 255))
-    if (pass === 'colour') {
-      const ruby = g.createRadialGradient(C - 22, C - 26, 6, C, C, 0.8 * C)
-      ruby.addColorStop(0, '#ff5a6c')
-      ruby.addColorStop(0.5, '#cf1b34')
-      ruby.addColorStop(1, '#7c0b1c')
-      disc(g, 0.8, ruby)
-    } else disc(g, 0.8, pass === 'height' ? grey(70) : surface(0.1, 0))
-    ring(g, 0.77, 0.81, metal(PALE, 200))
-    numeral(g, 2, metal(PALE, 250), pass === 'colour' ? '#5c0713' : undefined)
-  },
-]
-
-function faceMaterial(kind: number): THREE.MeshStandardMaterial {
-  const draw = FACES[kind]!
-  const material = new THREE.MeshStandardMaterial({ envMapIntensity: 1.7 })
-  const strike = () => {
-    const heights = paint(S, S, g => { g.fillStyle = grey(95); g.fillRect(0, 0, S, S); draw(g, 'height') })
-    const soft = paint(S, S, g => { g.filter = 'blur(1.4px)'; g.drawImage(heights, 0, 0) })
-    for (const old of [material.map, material.normalMap, material.roughnessMap]) old?.dispose()
-    material.map = colourMap(paint(S, S, g => { g.fillStyle = GOLD; g.fillRect(0, 0, S, S); draw(g, 'colour') }))
-    material.normalMap = normalMap(soft, 6, 0.3)
-    material.roughnessMap = material.metalnessMap = new THREE.CanvasTexture(paint(S, S, g => { g.fillStyle = surface(0.25, 1); g.fillRect(0, 0, S, S); draw(g, 'surface') }))
-  }
-  strike()
-  void lateFonts.then(late => { if (late) strike() })
-  if (kind === 2) {
-    // Keeps the ruby red in the shade of the pusher, where a gem would still catch some light.
-    material.emissiveMap = colourMap(paint(S, S, g => { g.fillStyle = '#000'; g.fillRect(0, 0, S, S); disc(g, 0.77, '#c8142c') }))
-    material.emissive.set('#ffffff')
-    material.emissiveIntensity = 0.3
-  }
-  return material
-}
-
-function sideMaterial(kind: number): THREE.MeshStandardMaterial {
-  if (kind === 1) {
-    const stripes = colourMap(paint(240, 4, g => {
-      g.fillStyle = '#0b8f69'
-      g.fillRect(0, 0, 240, 4)
-      g.fillStyle = CREAM
-      for (let i = 0; i < 6; i++) g.fillRect(i * 40 + 13, 0, 14, 4)
-    }))
-    return new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.3, metalness: 0 })
-  }
-  const reeds = normalMap(paint(64, 4, g => {
-    for (let x = 0; x < 64; x += 8) {
-      const ridge = g.createLinearGradient(x, 0, x + 8, 0)
-      ridge.addColorStop(0, '#000')
-      ridge.addColorStop(0.5, '#fff')
-      ridge.addColorStop(1, '#000')
-      g.fillStyle = ridge
-      g.fillRect(x, 0, 8, 4)
-    }
-  }), 2.5)
-  reeds.wrapS = THREE.RepeatWrapping
-  reeds.repeat.set(16, 1)
-  return new THREE.MeshStandardMaterial({ color: GOLD, roughness: 0.26, metalness: 1, normalMap: reeds, envMapIntensity: 1.5 })
-}
-
-/** One instanced mesh per kind of coin, each with room for `capacity` coins. */
+/** One instanced mesh per kind of coin, each with room for `capacity` coins. `shade` throws their shadow. */
 export function mint(capacity: number): THREE.InstancedMesh[] {
   return THICK.map((thick, kind) => {
-    const face = faceMaterial(kind)
-    // Turned so that the numeral stands upright for a player in front of the machine.
-    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(RADIUS, RADIUS, thick, 48).rotateY(Math.PI / 2), [sideMaterial(kind), face, face], capacity)
-    mesh.castShadow = mesh.receiveShadow = true
+    const material = kind === 2
+      ? new THREE.MeshPhysicalMaterial({ map: face(kind), roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.12 })
+      : new THREE.MeshStandardMaterial({ map: face(kind), roughness: kind ? 0.3 : 0.36 })
+    const mesh = new THREE.InstancedMesh(mould(thick), lit(material, 'coin'), capacity)
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3)
+    mesh.receiveShadow = true
     mesh.frustumCulled = false
+    // First of all, for they hide most of the shelf.
+    mesh.renderOrder = -1
     mesh.count = 0
     return mesh
   })
+}
+
+/** A plain cylinder in the place of every coin of `mesh`, to throw its shadow at a tenth of the work. Give it the same `count`. */
+export function shade(mesh: THREE.InstancedMesh, kind: number): THREE.InstancedMesh {
+  const caster = new THREE.InstancedMesh(new THREE.CylinderGeometry(RADIUS, RADIUS, THICK[kind]!, 24), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 0)
+  caster.instanceMatrix = mesh.instanceMatrix
+  caster.castShadow = true
+  caster.frustumCulled = false
+  return caster
 }

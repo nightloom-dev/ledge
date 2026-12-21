@@ -7,7 +7,7 @@ The types are the contract; this page says where they are and what holds them to
 | `game` | `Table`, `Push` (`table.ts`, `engine.ts`), `Feed`, `Cash`, `Receipt` (`feed.ts`) | `Engine.load(wasm)`, `readTable(bytes)`, `LocalFeed` |
 | `chain` | implements `Feed`, and `Cash` at a cash table | `connect(engine): Promise<Feed>` |
 | `stage` | `Stage`, `StageEvents` (`stage/index.ts`) | `createStage(host, events): Stage` |
-| `hud` | `HudProps`, `Entry`, `Checks` (`hud/types.ts`) | `Hud`, a React component that draws everything except the machine |
+| `hud` | `HudProps`, `Entry`, `Pushed` (`hud/types.ts`) | `Hud`, a React component that draws everything except the machine |
 
 - `feed.latest` is the newest table with its raw bytes. The page may show an older one: a push holds the table back until its last coin has landed.
 - `stage.play(push, stepMs)` resolves when the last coin has landed. `stage.show` calls made meanwhile wait, except slot plates.

@@ -1,4 +1,4 @@
-// Coin clinks and the hum of the pusher, made on the spot. Silent until the player first touches the page.
+// Coin clinks, the click of a key and the hum of the pusher, made on the spot. Silent until the player first touches the page.
 
 const PITCH = [4300, 3500, 2300]
 const PARTIALS = [[1, 0.05], [1.51, 0.032], [2.32, 0.018]] as const
@@ -7,6 +7,7 @@ export class Sound {
   #context: AudioContext | null = null
   #out: GainNode | null = null
   #hum: GainNode | null = null
+  #noise: AudioBuffer | null = null
   #muted = false
   #last = 0
 
@@ -16,7 +17,7 @@ export class Sound {
     const out = (this.#out = context.createGain())
     out.gain.value = this.#muted ? 0 : 1
     out.connect(context.destination)
-    const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
+    const buffer = (this.#noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate))
     const samples = buffer.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
     const noise = context.createBufferSource()
@@ -53,6 +54,33 @@ export class Sound {
       tone.start(now)
       tone.stop(now + ring + 0.02)
     }
+  }
+
+  /** A key reaches the bottom of its travel, or springs back up. */
+  click(down: boolean) {
+    const context = this.#context
+    if (!context || !this.#out || this.#muted) return
+    const now = context.currentTime
+    const snap = context.createBufferSource()
+    snap.buffer = this.#noise
+    const band = context.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = down ? 1700 : 2600
+    const hiss = context.createGain()
+    hiss.gain.setValueAtTime(down ? 0.32 : 0.16, now)
+    hiss.gain.exponentialRampToValueAtTime(0.0001, now + 0.03)
+    snap.connect(band).connect(hiss).connect(this.#out)
+    snap.start(now, Math.random(), 0.04)
+    if (!down) return
+    const body = context.createOscillator()
+    const thump = context.createGain()
+    body.frequency.setValueAtTime(210, now)
+    body.frequency.exponentialRampToValueAtTime(90, now + 0.05)
+    thump.gain.setValueAtTime(0.16, now)
+    thump.gain.exponentialRampToValueAtTime(0.0001, now + 0.07)
+    body.connect(thump).connect(this.#out)
+    body.start(now)
+    body.stop(now + 0.08)
   }
 
   rumble(on: boolean) {

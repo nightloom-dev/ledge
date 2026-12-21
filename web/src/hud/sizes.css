@@ -1,0 +1,113 @@
+/* What changes on other screens than a desktop of 1450 pixels and more. Read last, so that it wins over the parts. */
+
+/* A big screen: the columns grow with the machine. */
+@media (min-width: 1800px) and (min-height: 980px) {
+  .hud { --side: 354px; }
+  .column { zoom: 1.18; }
+}
+
+/* A narrow desktop: the console keeps its order and loses air. */
+@media (max-width: 1450px) {
+  .console { grid-template-columns: 170px minmax(0, 1fr) auto; column-gap: 18px; }
+  .clock { column-gap: 11px; }
+  .clock .counter { font-size: 50px; }
+  .clock strong { font-size: 16px; }
+  .tip { gap: 10px; }
+  .tip p { gap: 10px; font-size: 17px; }
+  .tip .coin { width: 36px; height: 36px; }
+  .tip .joy { font-size: 21px; }
+  .offer { padding-inline: 12px; font-size: 15px; }
+  .offer b { font-size: 21px; }
+  .offer .coin { width: 19px; height: 19px; }
+  .main { min-width: 150px; padding-inline: 12px; font-size: 22px; }
+  .console[data-slot] { grid-template-columns: auto 138px minmax(0, 1fr) auto; column-gap: 17px; }
+  .console[data-slot] .clock > :not(.counter) { display: none; }
+  .bars span:nth-child(n + 7) { display: none; }
+  .bars { grid-template-columns: repeat(6, 1fr); }
+  .amount .counter { font-size: 39px; }
+  .amount .coin { width: 36px; height: 36px; }
+  .printer ol { margin-inline: 5px; }
+  .printer li { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; padding-inline: 8px; }
+  .printer li > svg { width: 22px; height: 22px; }
+  .printer small span { display: none; }
+}
+
+/* A window between a phone and a laptop: the console takes the whole width, under the columns. */
+@media (min-width: 900px) and (max-width: 1180px) {
+  .hud { grid-template: 'left . right' minmax(0, 1fr) 'console console console' auto / var(--side) minmax(0, 1fr) var(--side); }
+}
+
+/* A low window: every panel gives a little, and one player fewer is listed. */
+@media (max-height: 860px) and (min-width: 900px) {
+  .column > .panel { padding-block: 12px 13px; border-radius: 19px; }
+  h1 { font-size: 30px; }
+  .title > p { margin: 8px 0 11px; font-size: 16px; }
+  .falls ol { height: 96px; }
+  .purse .amount { margin: 8px 0 9px; padding-block: 7px; }
+  .tables { margin-top: 10px; }
+  .column .note { font-size: var(--small); }
+  .players li { padding: 2.5px 0; }
+  .players li:nth-child(5) { display: none; }
+}
+@media (max-height: 860px) and (min-width: 900px) and (max-width: 1180px) {
+  .purse > .note:not(.busy), .players li:nth-child(4) { display: none; }
+}
+
+/* A phone: the machine on top, the console under the thumb, everything else by scrolling. */
+@media (max-width: 899px) {
+  html, body { height: auto; }
+  body { overflow: visible; overflow-x: clip; }
+  main { position: relative; }
+  #machine { position: relative; height: 55dvh; mask: linear-gradient(#000 88%, transparent); }
+  .hud { position: static; display: flex; flex-direction: column; gap: 14px; padding: 0 12px 190px; }
+  .column { display: contents; }
+  .pocket { display: block; position: absolute; top: 12px; left: 12px; }
+  .pocket .amount { display: flex; align-items: center; gap: 7px; padding: 5px 6px 5px 7px; }
+  .pocket .counter { font-size: 25px; }
+  .pocket .coin { width: 25px; height: 25px; }
+  .pocket .gain { left: calc(100% + 8px); top: 0; }
+  .title { display: contents; }
+  .title > div { position: absolute; top: 12px; right: 12px; gap: 9px; }
+  .title .key { padding: 5px 11px 6px; font-size: 15px; }
+  .title h1 { order: 1; padding: 4px 6px 0; font-size: 32px; }
+  .title > p { order: 1; margin: -5px 6px 4px; }
+  .purse { order: 2; }
+  .falls { order: 3; }
+  .proof { order: 4; flex: none; }
+  .activity { order: 5; flex: none; max-height: 340px; }
+  .players { order: 6; }
+
+  .console {
+    position: fixed; inset: auto 0 0; z-index: 3; width: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 10px 14px; min-height: 0;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom)) 14px; border-radius: 24px 24px 0 0;
+    box-shadow: inset 0 1.5px 0 #fff, 0 -8px 26px -6px rgb(var(--shade) / 0.5);
+  }
+  .tip { grid-column: 1 / 3; grid-row: 1; min-height: 54px; }
+  .clock { column-gap: 10px; }
+  .clock .counter { font-size: 48px; }
+  .clock strong { font-size: 15px; }
+  .main { min-width: 0; min-height: 60px; }
+  .main kbd, .main small:has(> kbd:only-child) { display: none; }
+  .console[data-slot] { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 12px 14px; padding-top: 0; }
+  .slot header { margin: 0 -12px 0 -14px; padding: 7px 8px 8px 16px; border-radius: 24px 24px 0 0; }
+  .slot h2 { font-size: 21px; }
+  .slot header > span { font-size: 16px; }
+  .slot header p { align-self: center; }
+  .slot header p span { position: absolute; clip-path: inset(50%); }
+  .slot .brought { grid-area: 2 / 1; }
+  .slot .ask { grid-area: 2 / 2; }
+  .ask #rent span { display: none; }
+  .console[data-slot] .clock { grid-area: 3 / 1; justify-self: start; }
+  .slot .socket { grid-area: 3 / 1 / 4 / 3; margin-left: 58px; }
+}
+
+@media (max-width: 760px) {
+  .help > div { padding: 20px 16px 22px; }
+  .steps, .more { grid-template-columns: 1fr; }
+  .steps p { padding: 10px 2px 18px; }
+  .steps li:last-child p { padding-bottom: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

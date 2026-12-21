@@ -5,10 +5,10 @@ Ledge is a coin pusher that runs inside a Solana program. One rule shapes the co
 ```
 crates/game/        The whole game: coins, pusher, slots, rent, payouts. No chain, no clock, no randomness of its own.
 program/            Solana program: accounts, signatures, delegation, random draws. Calls crates/game.
-web/src/game/       The same crate in the browser (WebAssembly), the byte layout of a table, player names.
+web/src/game/       The same crate in the browser (WebAssembly), the byte layout of a table, player names and colours.
 web/src/chain/      Talks to Solana and the rollup: keys, instructions, live table feed, keeping the clock moving.
 web/src/stage/      The 3D machine. Draws a table and a push, reports where the player points.
-web/src/hud/        Everything around the machine: balance, slot panel, players, activity, checks, help.
+web/src/hud/        Everything around the machine: purse, console, slot panel, players, activity, checks, help.
 web/src/main.tsx    Wires the four together. The only file that knows them all.
 scripts/            Build, deploy and set up a table on devnet; play a round from the terminal.
 ```

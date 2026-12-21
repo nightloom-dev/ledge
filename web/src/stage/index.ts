@@ -2,9 +2,11 @@
 
 import * as THREE from 'three'
 import { faceAt, WIDTH, type Push, type Table } from '../game/index.ts'
-import { BOUNDS, buildCabinet } from './cabinet.ts'
+import { buildCabinet } from './cabinet.ts'
+import { BOUNDS, LID, TOP } from './sizes.ts'
 import { Shelf, type Put } from './coins.ts'
-import { mint } from './mint.ts'
+import { Gauge } from './gauge.ts'
+import { mint, shade } from './mint.ts'
 import { Plates } from './plates.ts'
 import { watchPointer } from './pointer.ts'
 import { createView } from './scene.ts'
@@ -28,8 +30,10 @@ export interface Stage {
   play(push: Push, stepMs: number): Promise<void>
   /** Marks a plate as chosen, or none. */
   choose(slot: number | null): void
-  /** Where the plate of a slot is in the browser window, in CSS pixels, for a panel next to it. */
+  /** Where the middle of the key of a slot is in the browser window, in CSS pixels, for a panel next to it. */
   plate(slot: number): { x: number; y: number }
+  /** The box around that key on the screen, in CSS pixels, for a panel that grows out of it. */
+  key(slot: number): { x: number; y: number; w: number; h: number }
   /** Turns the sound off or back on. It starts on, and is heard from the player's first touch. */
   mute(on: boolean): void
   dispose(): void
@@ -39,26 +43,34 @@ interface Run { push: Push; stepMs: number; start: number; step: number; timer: 
 
 /** The pusher goes back fast at first and never slower than this, in coin diameters per second: coins dropped early in a round must not land inside it. */
 const RETREAT = 0.4
-const TRAY_ROOM = 48
+const LOOSE_ROOM = 72
 
 export function createStage(host: HTMLElement, events: StageEvents): Stage {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   const view = createView(host, BOUNDS, calm)
   const cabinet = buildCabinet()
-  const meshes = mint(128 + TRAY_ROOM)
-  view.scene.add(cabinet.group, ...meshes)
-  const plates = new Plates(cabinet.apron, view.scene)
+  const meshes = mint(128 + LOOSE_ROOM)
+  const shades = meshes.map(shade)
+  view.scene.add(cabinet.group, ...meshes, ...shades)
+  const plates = new Plates(view.scene, calm)
+  const gauge = new Gauge(calm)
+  gauge.group.position.set(0.56, TOP, LID)
+  view.scene.add(gauge.group)
+  view.ground()
   const shelf = new Shelf()
   const tumble = new Tumble(calm)
   const sound = new Sound()
   void lateFonts.then(() => view.wake())
-  const unwatch = watchPointer(view, plates, { ...events, touched: () => sound.unlock() })
+  const pointer = watchPointer(view, plates, { ...events, touched: () => sound.unlock(), pressed: down => sound.click(down) })
 
   const matrix = new THREE.Matrix4()
   const whole = new THREE.Vector3(1, 1, 1)
-  const centre = new THREE.Vector3()
+  const shadeOf = new THREE.Color()
   const counts = [0, 0, 0]
-  const put: Put = (kind, position, turn) => meshes[kind]!.setMatrixAt(counts[kind]!++, matrix.compose(position, turn, whole))
+  const put: Put = (kind, position, turn, tone) => {
+    meshes[kind]!.setColorAt(counts[kind]!, shadeOf.setScalar(tone))
+    meshes[kind]!.setMatrixAt(counts[kind]!++, matrix.compose(position, turn, whole))
+  }
   const clink = (kind: number) => sound.clink(kind)
 
   const from = new Map<number, { x: number; y: number }>()
@@ -68,26 +80,24 @@ export function createStage(host: HTMLElement, events: StageEvents): Stage {
   let played = -1
   let first = true
 
-  function apply(table: Table) {
+  /** True if anything on show changes. */
+  function apply(table: Table): boolean {
     // The chain may still be ticking through a push that has already been played here to its end.
-    if (table.phase === 'pushing' && table.round === played) return
-    shelf.set(table.coins, performance.now(), !calm, first ? 55 : 0)
+    if (table.phase === 'pushing' && table.round === played) return false
+    const changed = shelf.set(table.coins, performance.now(), !calm, first ? 34 : 0)
     const step = table.phase === 'pushing' ? table.step : 0
     faceTo = faceAt(table, step, WIDTH / 2)
     tiltTo = step > 0 ? table.tilt : 0
     if (first) [face, tilt] = [faceTo, tiltTo]
     first = false
+    return changed || face !== faceTo || tilt !== tiltTo
   }
 
   function enter(current: Run, step: number, now: number) {
     const { push } = current
-    const won = new Map<number, number>()
-    for (const fall of push.falls) {
-      if (fall.step !== push.firstStep + step) continue
-      tumble.tip(fall.coin)
-      won.set(fall.slot, (won.get(fall.slot) ?? 0) + fall.coin.value)
+    for (const { step: at, coin, slot } of push.falls) {
+      if (at === push.firstStep + step) tumble.tip(coin, slot, shelf.find(coin.id) ?? { ...coin, thick: 0, lift: 0, sx: 0, sy: 0 })
     }
-    for (const [slot, value] of won) plates.plus(slot, value)
     shelf.snapshot(from)
     shelf.set(push.frames[step]!, now, !calm)
   }
@@ -101,8 +111,9 @@ export function createStage(host: HTMLElement, events: StageEvents): Stage {
     tiltTo = tilt
     if (queued) apply(queued)
     queued = null
+    gauge.aim()
+    view.breathe(false)
     current.done()
-    view.wake()
   }
 
   view.each((now, dt) => {
@@ -130,27 +141,36 @@ export function createStage(host: HTMLElement, events: StageEvents): Stage {
     const moving = Math.abs(face - before) > 1e-5
     sound.rumble(moving)
     counts.fill(0)
-    busy = shelf.write(put, now, clink) || busy
-    busy = tumble.write(put, dt, clink) || busy
+    busy = pointer.write(put, dt) || busy
+    busy = shelf.write(put, now, face, piece => clink(piece.kind)) || busy
+    busy = tumble.write(put, dt, coin => { clink(coin.kind); plates.plus(coin.slot, coin.value) }) || busy
     meshes.forEach((mesh, kind) => {
-      mesh.count = counts[kind]!
-      mesh.instanceMatrix.needsUpdate = true
+      mesh.count = shades[kind]!.count = counts[kind]!
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
     })
+    busy = gauge.update(dt) || busy
     return plates.update(dt) || busy || moving
   })
 
   return {
     show(table, me) {
-      plates.set(table.slots, me)
+      // Nothing is drawn again for news that cannot be seen: the still picture stays.
+      const changed = plates.set(table.slots, me)
       if (run) queued = table
-      else apply(table)
-      view.wake()
+      else {
+        if (table.phase === 'drawing') gauge.hunt()
+        else if (table.phase === 'open') gauge.aim()
+        if (apply(table) || gauge.moving) view.wake()
+      }
+      if (changed) view.wake()
     },
     play(push, stepMs) {
+      // The chain may still be ticking through a push that has been played here to its end: nothing falls twice.
+      if (!push.frames.length || push.round === played) return Promise.resolve()
       if (run) finish(run)
-      if (!push.frames.length) return Promise.resolve()
       played = push.round
-      view.wake()
+      gauge.aim(push.reach, push.tilt)
+      view.breathe(true)
       return new Promise(done => {
         const current: Run = { push, stepMs, start: performance.now(), step: -1, done, timer: 0 }
         // A hidden tab draws no frames: the push still has to end, so that the page can go on.
@@ -162,11 +182,17 @@ export function createStage(host: HTMLElement, events: StageEvents): Stage {
       plates.choose(slot)
       view.wake()
     },
-    plate: slot => view.screen(plates.centre(slot, centre)),
+    plate: slot => view.screen(plates.face(slot)[4]!),
+    key(slot) {
+      const at = plates.face(slot).map(corner => view.screen(corner))
+      const [xs, ys] = [at.map(p => p.x), at.map(p => p.y)]
+      const [x, y] = [Math.min(...xs), Math.min(...ys)]
+      return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
+    },
     mute: on => sound.mute(on),
     dispose() {
       if (run) clearTimeout(run.timer)
-      unwatch()
+      pointer.stop()
       sound.close()
       view.dispose()
     },

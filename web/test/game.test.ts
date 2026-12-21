@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { Engine, readTable, seatOf, hex, slotAt } from '../src/game/index.ts'
+import { Engine, readTable, seatOf, hex } from '../src/game/index.ts'
 
 const engine = await Engine.load(readFileSync(new URL('../public/game.wasm', import.meta.url)))
 const key = new Uint8Array(32).fill(9)
@@ -34,15 +34,15 @@ test('a table reads back what was written', () => {
   assert.equal(table.coins.reduce((sum, c) => sum + c.value * 100, 0) + table.hopper + table.seats.reduce((sum, s) => sum + s.cents, 0), table.issued)
 })
 
-test('a replayed push ends where the rules end', () => {
+test('the coins seen falling are the coins paid out, slot by slot', () => {
   open()
-  engine.wasm.close(0)
-  engine.give(new Uint8Array(32).fill(200)).wasm.land(0)
-  const start = engine.bytes.slice()
-  const push = engine.replay(start)
-  assert.equal(push.frames.length, 18)
-  const won = readTable(push.end).won
-  const seen = [0, 0, 0, 0, 0, 0, 0, 0]
-  for (const fall of push.falls) seen[slotAt(fall.coin.x)]! += fall.coin.value
-  assert.equal(seen.reduce((a, b) => a + b), won.reduce((a, b) => a + b))
+  for (let n = 0; n < 200; n++) {
+    engine.wasm.close(engine.read().deadline)
+    engine.give(new Uint8Array(32).map((_, i) => (n * 73 + i * 41 + n * i * 7) % 256)).wasm.land(0)
+    const push = engine.replay(engine.bytes.slice())
+    assert.equal(push.frames.length, 18)
+    const seen = [0, 0, 0, 0, 0, 0, 0, 0]
+    for (const fall of push.falls) seen[fall.slot]! += fall.coin.value
+    assert.deepEqual(seen, readTable(push.end).won, `push ${n}`)
+  }
 })

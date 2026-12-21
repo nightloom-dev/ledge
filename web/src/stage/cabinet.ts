@@ -1,113 +1,131 @@
-// The machine itself: felt bed, lacquered sides, brass pusher and trim, the tray, the enamel sign.
+// The machine as one moulded object: two rounded cheeks, a dark shelf, the hopper the pusher comes out of, and room for eight drawers.
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { DEPTH, WIDTH } from '../game/index.ts'
-import { BRASS, feltMap, INK, signMap, stripMap } from './textures.ts'
-
-/** The shelf lies at height 0, centred: the back wall at BACK, the edge the coins fall from at EDGE. */
-export const BACK = -DEPTH / 2
-export const EDGE = DEPTH / 2
-export const TRAY_FLOOR = -2.2
-export const TRAY_FRONT = EDGE + 2.3
-/** The board under the edge leans back by this angle, so that the plates on it face the player. */
-export const APRON_SLOPE = 0.6
-const SIDE = 0.45
-const OUTER = WIDTH / 2 + SIDE
-/** The housing the pusher comes out of: its front, its top, and how deep it is. */
-const HOUSING = BACK - 0.55
-const TOP = 1.9
-const ROOM = 1.5
-const FOOT = -7
-/** The sign lies back on the housing, facing the player. */
-const SIGN_SLOPE = 0.87
-
-export const BOUNDS = [
-  [3.3, TOP + 1.5 * Math.cos(SIGN_SLOPE) + 0.1, HOUSING - 0.14 - 1.5 * Math.sin(SIGN_SLOPE)], [OUTER, TOP, HOUSING - ROOM], [OUTER, TOP, HOUSING], [OUTER, 0.7, EDGE + 0.3],
-  [OUTER, -1.2, EDGE + 1], [OUTER, -1.55, TRAY_FRONT + 0.2],
-].flatMap(([x, y, z]) => [new THREE.Vector3(x, y, z), new THREE.Vector3(-x!, y, z)])
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+import { SLOTS, WIDTH } from '../game/index.ts'
+import { letters } from './letters.ts'
+import { lit } from './material.ts'
+import { BACK, BAR, BASE, DRAWER, DRAWER_FLOOR, EDGE, FRONT, HOPPER, LID, LIP, MOUTH, OUTER, REAR, ROOM, SIDE, SLOT, TOP, WALL } from './sizes.ts'
+import { GRAPHITE, INK, lateFonts, printed, SANS, SHELL } from './textures.ts'
 
 export interface Cabinet {
   readonly group: THREE.Group
-  readonly apron: THREE.Group
   /** Puts the pusher face `face` coin diameters out at the middle, its right end `tilt` further than its left. */
   push(face: number, tilt: number): void
 }
 
+/** A closed outline in the z/y plane; every corner is rounded by its third number. */
+function outline(corners: [number, number, number][]): THREE.Shape {
+  const shape = new THREE.Shape()
+  corners.forEach(([z, y, r], i) => {
+    const corner = new THREE.Vector2(z, y)
+    const towards = (j: number) => {
+      const [oz, oy] = corners[(j + corners.length) % corners.length]!
+      const way = new THREE.Vector2(oz, oy).sub(corner)
+      return corner.clone().add(way.setLength(Math.min(r, way.length() / 2)))
+    }
+    const [a, b] = [towards(i - 1), towards(i + 1)]
+    if (i) shape.lineTo(a.x, a.y)
+    else shape.moveTo(a.x, a.y)
+    shape.quadraticCurveTo(z, y, b.x, b.y)
+  })
+  shape.closePath()
+  return shape
+}
+
+/** An extruded shape shows every strip it is made of: this rounds them off and leaves only its two big sides flat. */
+function smooth(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+  const sides = shape.getAttribute('normal').clone()
+  const soft = toCreasedNormals(shape, 0.7)
+  for (let i = 0; i < sides.count; i++) if (Math.abs(sides.getX(i)) > 0.999) soft.getAttribute('normal').setXYZ(i, sides.getX(i), 0, 0)
+  return soft
+}
+
+const satin = (color: string, roughness = 0.52, grain = 0.12) => lit(new THREE.MeshStandardMaterial({ color, roughness }), 'machine', grain)
+/** A flat piece of the shell with something printed on it. Not a transparent sheet: letters mixed with the plastic look alike in every kind of frame. */
+const print = (width: number, height: number, draw: (g: CanvasRenderingContext2D) => void) => lit(new THREE.MeshStandardMaterial({
+  map: printed(width, height, g => { g.fillStyle = SHELL; g.fillRect(0, 0, width, height); g.fillStyle = INK; draw(g) }),
+  roughness: 0.52, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+}), 'machine', 0.12)
+
 export function buildCabinet(): Cabinet {
   const group = new THREE.Group()
-  const brass = new THREE.MeshStandardMaterial({ color: BRASS, metalness: 1, roughness: 0.26 })
-  const lacquer = new THREE.MeshStandardMaterial({ color: INK, roughness: 0.7, envMapIntensity: 0.35 })
-  const felt = new THREE.MeshStandardMaterial({ map: feltMap(), roughness: 1 })
-  // Enamel is kept dull here: a gloss would throw the lamp straight back and wash out the lettering.
-  const enamel = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.72, envMapIntensity: 0.2 })
-  const baize = new THREE.MeshStandardMaterial({ map: felt.map, color: '#93a8a0', roughness: 1 })
+  const shell = satin(SHELL)
+  const dark = satin(GRAPHITE, 0.48, 0.1)
+  const bed = lit(new THREE.MeshStandardMaterial({ color: GRAPHITE, roughness: 0.42 }), 'shelf', 0.1)
 
-  const add = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], x: number, y: number, z: number, casts = true) => {
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, casts = true) => {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.position.set(x, y, z)
     mesh.castShadow = casts
     mesh.receiveShadow = true
-    parent.add(mesh)
+    group.add(mesh)
     return mesh
   }
 
-  // Bed and body in one block: felt on top, lacquer on the front below the plates.
-  const deep = EDGE - HOUSING + ROOM
-  add(group, new THREE.BoxGeometry(WIDTH, -FOOT, deep), [lacquer, lacquer, felt, lacquer, lacquer, lacquer], 0, FOOT / 2, EDGE - deep / 2, false)
-  add(group, new THREE.CylinderGeometry(0.05, 0.05, WIDTH, 12), brass, 0, -0.05, EDGE, false).rotation.z = Math.PI / 2
-
-  // The side of an arcade cabinet, drawn from the back foot round to the front foot.
-  const outline = new THREE.Shape([
-    [HOUSING - ROOM, FOOT], [HOUSING - ROOM, TOP], [HOUSING, TOP], [HOUSING + 0.5, 1.15], [EDGE + 0.3, 0.7],
-    [EDGE + 1, -1.2], [TRAY_FRONT + 0.2, -1.55], [TRAY_FRONT + 0.2, FOOT],
-  ].map(([z, y]) => new THREE.Vector2(z, y)))
-  const side = new THREE.ExtrudeGeometry(outline, { depth: SIDE - 0.06, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 }).rotateY(-Math.PI / 2)
-  add(group, side, lacquer, -WIDTH / 2 - 0.03, 0, 0)
-  add(group, side, lacquer, OUTER - 0.03, 0, 0)
-  const [run, fall] = [EDGE + 0.3 - HOUSING - 0.5, 0.45]
-  const rail = new RoundedBoxGeometry(0.13, 0.09, Math.hypot(run, fall), 2, 0.04)
-  for (const x of [-1, 1]) add(group, rail, brass, x * (WIDTH / 2 + SIDE / 2), 0.925 + 0.04, (HOUSING + 0.5 + EDGE + 0.3) / 2).rotation.x = Math.atan(fall / run)
-
-  const cap = new RoundedBoxGeometry(SIDE + 0.04, 0.07, ROOM + 0.04, 2, 0.03)
-  for (const x of [-1, 1]) add(group, cap, brass, x * (WIDTH / 2 + SIDE / 2), TOP + 0.02, HOUSING - ROOM / 2)
-
-  // The housing, with a row of bulbs on its face and the sign on top.
-  add(group, new THREE.BoxGeometry(WIDTH, TOP - 0.74, ROOM), lacquer, 0, (TOP + 0.74) / 2, HOUSING - ROOM / 2)
-  add(group, new THREE.BoxGeometry(WIDTH, 0.07, 0.05), brass, 0, 0.79, HOUSING + 0.02, false)
-  add(group, new THREE.BoxGeometry(WIDTH, 0.07, 0.09), brass, 0, TOP + 0.01, HOUSING + 0.01, false)
-  add(group, new THREE.PlaneGeometry(7.2, 0.4), enamel(stripMap('DROP A COIN  \u2022  OWN THE EDGE  \u2022  KEEP WHAT FALLS')), 0, 1.1, HOUSING + 0.012, false)
-  const glow = new THREE.MeshBasicMaterial({ color: '#ffd9a0' })
-  const bulb = new THREE.SphereGeometry(0.08, 16, 10)
-  const cup = new THREE.TorusGeometry(0.095, 0.025, 8, 20)
-  for (let i = 0; i < 11; i++) {
-    add(group, bulb, glow, (i - 5) * 0.9, 1.58, HOUSING + 0.03, false)
-    add(group, cup, brass, (i - 5) * 0.9, 1.58, HOUSING + 0.01, false)
+  const cheek = (up: number, inset: number) => outline([
+    [REAR - 0.1 + inset, BASE, 0.35], [REAR - 0.1 + inset, TOP + 0.1 + up, 0.75], [HOPPER + 0.5, TOP + 0.1 + up, 0.9], [HOPPER + 1.5, WALL + up, 1],
+    [EDGE + 0.75, WALL + up, 0.8], [FRONT - inset, -1.25 + up, 0.8], [FRONT - inset, BASE, 0.35],
+  ])
+  const slab = (shape: THREE.Shape, wide: number, bevel: number) =>
+    smooth(new THREE.ExtrudeGeometry(shape, { depth: wide - 2 * bevel, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 14 })
+      .translate(0, 0, bevel).rotateY(-Math.PI / 2).translate(wide, 0, 0))
+  const [side, lip] = [slab(cheek(0, 0), SIDE - LIP, 0.12), slab(cheek(0.055, 0.03), LIP, 0.035)]
+  add(side, shell, -OUTER, 0, 0)
+  add(side, shell, OUTER - SIDE + LIP, 0, 0)
+  add(lip, shell, -OUTER + SIDE - LIP, 0, 0)
+  add(lip, shell, OUTER - SIDE, 0, 0)
+  const rubber = satin('#26272b', 0.8)
+  for (const x of [-1, 1]) for (const z of [REAR + 0.55, FRONT - 0.75]) {
+    add(new THREE.CylinderGeometry(0.4, 0.36, 0.2, 28), rubber, x * (OUTER - 0.62), BASE - 0.03, z)
   }
-  const sign = new THREE.Group()
-  sign.position.set(0, TOP + 0.03, HOUSING - 0.14)
-  sign.rotation.x = -SIGN_SLOPE
-  add(sign, new RoundedBoxGeometry(6.6, 1.5, 0.16, 3, 0.06), brass, 0, 0.75, 0)
-  add(sign, new THREE.PlaneGeometry(6.36, 1.27), enamel(signMap()), 0, 0.75, 0.085, false)
-  group.add(sign)
 
-  const pusher = add(group, new RoundedBoxGeometry(WIDTH - 0.02, 0.7, 2.6, 3, 0.05).translate(0, 0.35, -1.3), brass, 0, 0, BACK)
-  const rivet = new THREE.SphereGeometry(0.045, 10, 6)
-  for (let i = 0; i < 12; i++) add(pusher, rivet, brass, (i - 5.5) * 0.82, 0.7, -0.2, false)
+  // Everything between the cheeks, cut from one profile: under the shelf, down into the drawers, out over the chin.
+  const chin = FRONT - 0.12
+  const body = outline([
+    [REAR, BASE, 0.01], [REAR, -0.12, 0.01], [EDGE - 0.02, -0.12, 0.01], [EDGE - 0.02, DRAWER_FLOOR - 0.06, 0.01],
+    [EDGE + DRAWER + 0.02, DRAWER_FLOOR - 0.06, 0.01], [EDGE + DRAWER + 0.42, -1.86, 0.02], [chin, -1.86, 0.16], [chin, BASE, 0.1],
+  ])
+  add(new THREE.ExtrudeGeometry(body, { depth: WIDTH, bevelEnabled: false }).rotateY(-Math.PI / 2), shell, WIDTH / 2, 0, 0)
+  add(new RoundedBoxGeometry(WIDTH, 0.16, EDGE - REAR + 0.05, 4, 0.07), bed, 0, -0.08, (EDGE + REAR + 0.05) / 2)
 
-  const apron = new THREE.Group()
-  apron.position.set(0, -0.1, EDGE + 0.02)
-  apron.rotation.x = -APRON_SLOPE
-  add(apron, new THREE.BoxGeometry(WIDTH, 1.16, 0.08), lacquer, 0, -0.58, 0)
-  group.add(apron)
+  // The hopper: a lid with the name of the toy, a bar in front of it, and between them the slot the coins go in by.
+  const lidRoom = ROOM - BAR - SLOT
+  const high = TOP - 0.62
+  add(new RoundedBoxGeometry(WIDTH + 0.02, high, lidRoom, 5, 0.07), shell, 0, TOP - high / 2, LID)
+  // The bar leaves a mouth over the pusher, wide enough for a coin that lies on it.
+  add(new RoundedBoxGeometry(WIDTH + 0.02, TOP - MOUTH, BAR, 5, 0.09), shell, 0, (TOP + MOUTH) / 2, HOPPER - BAR / 2)
+  add(new THREE.BoxGeometry(WIDTH, 0.3, SLOT + 0.1), satin('#17181b', 0.9), 0, TOP - 0.3, HOPPER - BAR - SLOT / 2, false)
+  add(new THREE.BoxGeometry(WIDTH, 0.7, 0.1), satin('#1f2024', 0.9), 0, 0.35, HOPPER - 1.1, false)
+  const name = add(new THREE.BufferGeometry(), satin(INK, 0.42, 0.05), -4.74, TOP - 0.004, LID + 0.4)
+  void lateFonts.then(() => { name.geometry = letters('Ledge', 0.98, 0.075, 0.018) })
+  const words = add(new THREE.PlaneGeometry(2.4, 1.1), print(480, 220, g => {
+    g.textBaseline = 'alphabetic'
+    g.font = `700 62px ${SANS}`
+    g.textAlign = 'right'
+    g.fillText('Own the edge.', 470, 98)
+    g.fillText('Keep what falls.', 470, 170)
+  }), 3.55, TOP + 0.001, LID, false)
+  words.rotation.x = -Math.PI / 2
 
-  add(group, new THREE.BoxGeometry(WIDTH, 0.1, TRAY_FRONT - EDGE), baize, 0, TRAY_FLOOR - 0.05, (EDGE + TRAY_FRONT) / 2, false)
-  add(group, new THREE.BoxGeometry(WIDTH, TRAY_FLOOR + 0.55 - FOOT, 0.2), lacquer, 0, (TRAY_FLOOR + 0.55 + FOOT) / 2, TRAY_FRONT + 0.1)
-  add(group, new RoundedBoxGeometry(WIDTH, 0.08, 0.26, 2, 0.03), brass, 0, TRAY_FLOOR + 0.57, TRAY_FRONT + 0.1)
+  // The dark recess the drawers slide out of.
+  add(new THREE.BoxGeometry(WIDTH, 1.02, 0.06), dark, 0, DRAWER_FLOOR + 0.45, EDGE - 0.01, false)
 
+  // Under every key the number of its slot, and what the keys are for.
+  const foot = add(new THREE.PlaneGeometry(WIDTH, 0.66), print(2000, 132, g => {
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.font = `700 60px ${SANS}`
+    for (let i = 0; i < SLOTS; i++) g.fillText(String(i + 1), (i + 0.5) * (2000 / SLOTS), 34)
+    g.font = `700 54px ${SANS}`
+    g.fillText('Every slot is for sale. Press its key, then name your own price.', 1000, 102)
+  }), 0, -1.859, FRONT - 0.12 - 0.5, false)
+  foot.rotation.x = -Math.PI / 2
+
+  const pusher = add(new RoundedBoxGeometry(WIDTH - 0.04, 0.58, 2.5, 5, 0.12).translate(0, 0.3, -1.25), satin('#c4c2be', 0.5), 0, 0, BACK)
   return {
     group,
-    apron,
     push(face, tilt) {
       pusher.position.z = BACK + face
       pusher.rotation.y = -Math.atan(tilt / WIDTH)

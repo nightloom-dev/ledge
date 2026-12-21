@@ -88,3 +88,10 @@ export const faceAt = (table: Pick<Table, 'reach' | 'tilt'>, step: number, x: nu
 export const rentOf = (price: number) => Math.floor((price * 4) / 100)
 
 export const slotAt = (x: number) => Math.min(SLOTS - 1, Math.max(0, Math.floor((x * SLOTS) / WIDTH)))
+
+/** Cents as coins: 640 is "6.4", 2000 is "20", 26 is "0.26". */
+export function coins(cents: number): string {
+  const amount = cents / COIN
+  const digits = cents > 0 && cents < COIN ? 2 : 1
+  return amount.toLocaleString('en-US', { maximumFractionDigits: digits })
+}

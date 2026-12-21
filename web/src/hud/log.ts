@@ -1,8 +1,7 @@
 // The activity list: news from the table, joined with the transactions this page has sent.
 
-import type { Sent } from './moves.ts'
 import { dropped, type News } from './compare.ts'
-import type { Entry } from './types.ts'
+import type { Entry, Sent } from './types.ts'
 
 const KEPT = 40
 

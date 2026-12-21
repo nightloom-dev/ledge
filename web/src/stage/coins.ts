@@ -1,64 +1,87 @@
-// The coins lying on the shelf: where each one is, how it leans on a coin under it, how a new one falls in.
+// The coins lying on the shelf: where each one is, what it lies on, how a new one falls in.
 
 import * as THREE from 'three'
 import { DEPTH, WIDTH, type Coin } from '../game/index.ts'
-import { kindOf, THICK } from './mint.ts'
+import { kindOf, RADIUS, THICK } from './mint.ts'
+import { part, settle, STACKED, type Lie } from './rest.ts'
 
-/** Writes one coin into the instanced meshes. */
-export type Put = (kind: number, position: THREE.Vector3, turn: THREE.Quaternion) => void
+/** Writes one coin into the instanced meshes. `tone` is how light its plastic came out, around 1. */
+export type Put = (kind: number, position: THREE.Vector3, turn: THREE.Quaternion, tone: number) => void
 
-interface Piece {
+/** The camera stands a little to the right of the machine: turned by this much, a number looks upright. */
+export const UPRIGHT = 0.2
+/** Every coin is turned its own way, but no number further than this from upright. */
+export const yawOf = (id: number) => UPRIGHT + (((id * 0.6180339887 + 0.21) % 1) - 0.5) * 1.05
+/** No two castings are quite the same shade. */
+export const toneOf = (id: number) => 0.95 + ((id * 0.7548776662) % 1) * 0.1
+
+interface Piece extends Lie {
   id: number
   value: number
-  x: number
-  y: number
-  yaw: number
+  kind: number
+  /** Where the rules have it; `x` and `y` are where it is drawn. */
+  at: { x: number; y: number }
   /** Order of arrival: a later coin lies on top of an earlier one. */
   born: number
   /** When it starts to fall in, in ms; 0 once it lies still. */
   since: number
+  /** Whether it slides out of the hopper over the pusher, or drops from above. */
+  slides: boolean
   /** Whether its landing has been heard. */
   rang: boolean
-  lift: number
+  /** The pose it is moving to. */
+  goal: Lie
 }
 
 const FALL = 0.36
-const BOUNCE = 0.2
+const BOUNCE = 0.15
+/** A coin dropped into the machine slides out under the bar on top of the pusher, this high above the shelf, and falls off its front. */
+const SLIDE = 0.4
+const HIGH = 0.6
 const position = new THREE.Vector3()
 const turn = new THREE.Quaternion()
 const lean = new THREE.Quaternion()
-const axis = new THREE.Vector3()
+const normal = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
-// Coins under the one being placed: direction to each, distance, and how high its top stands.
-const under = { x: new Float32Array(16), y: new Float32Array(16), d: new Float32Array(16), h: new Float32Array(16) }
 
 export class Shelf {
   #pieces = new Map<number, Piece>()
   #order: Piece[] = []
   #born = 0
+  #last = 0
+  /** Pairs that lie on one another, as `upper * 256 + lower`: a pair lets go later than it takes hold. */
+  #pairs = new Set<number>()
+  #moved = true
 
-  /** Makes the shelf hold exactly these coins. With `falling`, new ones drop in from above; `spread` staggers them by depth, in ms. */
-  set(coins: readonly Coin[], now: number, falling: boolean, spread = 0) {
+  /** Makes the shelf hold exactly these coins. With `falling`, new ones drop in from above; `spread` staggers them by depth, in ms. True if anything changed. */
+  set(coins: readonly Coin[], now: number, falling: boolean, spread = 0): boolean {
+    let changed = false
     const kept = new Set<number>()
     for (const coin of coins) {
       kept.add(coin.id)
       const old = this.#pieces.get(coin.id)
-      if (old && old.value === coin.value && Math.hypot(old.x - coin.x, old.y - coin.y) < 2.5) {
-        old.x = coin.x
-        old.y = coin.y
+      if (old && old.value === coin.value && Math.hypot(old.at.x - coin.x, old.at.y - coin.y) < 2.5) {
+        changed ||= old.at.x !== coin.x || old.at.y !== coin.y
+        old.at.x = coin.x
+        old.at.y = coin.y
         continue
       }
+      changed = true
+      const kind = kindOf(coin.value)
+      const lie = { x: coin.x, y: coin.y, thick: THICK[kind]!, lift: 0, sx: 0, sy: 0 }
       const since = falling ? now + (spread ? coin.y * spread + Math.random() * 140 : 0) : 0
-      this.#pieces.set(coin.id, { ...coin, yaw: Math.random() - 0.5, born: this.#born++, since, rang: false, lift: 0 })
+      this.#pieces.set(coin.id, { ...lie, goal: { ...lie }, id: coin.id, value: coin.value, kind, at: { x: coin.x, y: coin.y }, born: this.#born++, since, slides: !spread && coin.y < 1.6, rang: false })
     }
-    for (const id of this.#pieces.keys()) if (!kept.has(id)) this.#pieces.delete(id)
+    for (const id of this.#pieces.keys()) if (!kept.has(id)) changed = this.#pieces.delete(id)
     this.#order = [...this.#pieces.values()].sort((a, b) => a.born - b.born)
+    this.#moved ||= changed
+    return changed
   }
 
   /** Where every coin is now, to start a step of a push from. */
   snapshot(into: Map<number, { x: number; y: number }>) {
     into.clear()
-    for (const piece of this.#order) into.set(piece.id, { x: piece.x, y: piece.y })
+    for (const { id, at } of this.#order) into.set(id, { ...at })
   }
 
   /** Moves the coins a part `f` of the way from `from` to `to`. Coins that were not in `from` stay where `to` has them. */
@@ -67,63 +90,91 @@ export class Shelf {
       const piece = this.#pieces.get(coin.id)
       const start = from.get(coin.id)
       if (!piece || !start || piece.since) continue
-      piece.x = start.x + (coin.x - start.x) * f
-      piece.y = start.y + (coin.y - start.y) * f
+      piece.at.x = start.x + (coin.x - start.x) * f
+      piece.at.y = start.y + (coin.y - start.y) * f
+    }
+    this.#moved = true
+  }
+
+  /** Where a coin is drawn, for one that is about to leave the shelf. */
+  find = (id: number): Lie | undefined => this.#pieces.get(id)
+
+  /** Works out who lies on whom and how, those still in the air as if they had landed. */
+  #arrange(back: number) {
+    const order = this.#order
+    const pairs = new Set<number>()
+    const level: number[] = []
+    order.forEach((piece, i) => {
+      level[i] = 0
+      for (let j = 0; j < i; j++) {
+        const other = order[j]!
+        const code = piece.id * 256 + other.id
+        const near = this.#pairs.has(code) ? STACKED + 0.06 : STACKED
+        if (Math.hypot(piece.at.x - other.at.x, piece.at.y - other.at.y) >= near) continue
+        pairs.add(code)
+        level[i] = Math.max(level[i]!, level[j]! + 1)
+      }
+    })
+    this.#pairs = pairs
+    const goals = order.map(({ goal, at }) => Object.assign(goal, at))
+    part(goals, level, back)
+    // From the lowest layer up, so that everything under a coin already lies still.
+    for (const i of [...order.keys()].sort((a, b) => level[a]! - level[b]!)) {
+      const goal = goals[i]!
+      settle(goal, goals.filter((other, j) => level[j]! < level[i]! && Math.hypot(other.x - goal.x, other.y - goal.y) < RADIUS * 2))
     }
   }
 
-  /** Draws the coins; `landed` is told about every coin that has just hit the felt. True while any is still falling. */
-  write(put: Put, now: number, landed: (kind: number) => void): boolean {
+  /** The pose of a coin on its way in, `t` seconds after it set out. False once it lies still. */
+  #fall(piece: Piece, t: number, back: number, landed: (piece: Piece) => void): boolean {
+    const { goal, slides } = piece
+    const long = slides ? SLIDE : FALL
+    const { x, lift, sx, sy } = goal
+    Object.assign(piece, { x, y: goal.y, lift, sx, sy })
+    if (t >= long && !piece.rang) { landed(piece); piece.rang = true }
+    if (t >= long + BOUNCE) return false
+    if (t >= long) {
+      const up = (t - long) / BOUNCE
+      piece.lift += (slides ? 0.07 : 0.13) * 4 * up * (1 - up)
+    } else if (slides) {
+      const start = -0.62
+      piece.y = start + (goal.y - start) * (t / long) ** 0.85
+      // Half way over the front of the pusher it tips off.
+      const off = Math.min(1, Math.max(0, (piece.y - back - 0.05) / Math.max(0.1, goal.y - back - 0.05)))
+      piece.lift = HIGH + (lift - HIGH) * off ** 2
+      piece.sx = sx * off
+      piece.sy = sy * off - 0.75 * Math.sin(Math.PI * off)
+    } else {
+      piece.lift += 3 * (1 - (t / long) ** 2)
+      piece.sy = 0.35 * (1 - (t / long) ** 3)
+    }
+    return true
+  }
+
+  /** Draws the coins, none of them behind the pusher face at `back`; `landed` is told about every coin that has just hit the shelf. True while any is still moving. */
+  write(put: Put, now: number, back: number, landed: (piece: Piece) => void): boolean {
+    const dt = Math.min(0.1, (now - this.#last) / 1000)
+    this.#last = now
     let busy = false
-    for (let i = 0; i < this.#order.length; i++) {
-      const piece = this.#order[i]!
-      const kind = kindOf(piece.value)
-      let height = 0
+    if (this.#moved) this.#arrange(back)
+    this.#moved = false
+    const near = 1 - Math.exp(-dt * 22)
+    for (const piece of this.#order) {
       if (piece.since) {
+        busy = true
         const t = (now - piece.since) / 1000
-        if (t < 0) { busy = true; continue }
-        if (t >= FALL + BOUNCE) piece.since = 0
-        else {
-          busy = true
-          const up = (t - FALL) / BOUNCE
-          height = t < FALL ? 3 * (1 - (t / FALL) ** 2) : 0.2 * 4 * up * (1 - up)
-          if (t >= FALL && !piece.rang) { landed(kind); piece.rang = true }
+        if (t < 0) continue
+        if (!this.#fall(piece, t, back, landed)) piece.since = 0
+      } else {
+        for (const key of ['x', 'y', 'lift', 'sx', 'sy'] as const) {
+          const way = piece.goal[key] - piece[key]
+          if (Math.abs(way) < 4e-4) piece[key] = piece.goal[key]
+          else { piece[key] += way * near; busy = true }
         }
       }
-      // ponytail: every coin is checked against every earlier one; a grid would do if the shelf ever held far more than 128.
-      let count = 0
-      let [tx, ty, steepest] = [0, 0, 0]
-      for (let j = 0; j < i && count < 16; j++) {
-        const other = this.#order[j]!
-        const dx = other.x - piece.x
-        const dy = other.y - piece.y
-        const d2 = dx * dx + dy * dy
-        if (d2 >= 0.94 || d2 < 1e-6 || other.since) continue
-        const d = Math.sqrt(d2)
-        const h = (THICK[kindOf(other.value)]! + other.lift) * Math.min(1, (0.97 - d) / 0.07)
-        // A coin whose middle is over the other one lies flat on it; further out it leans on its rim.
-        const angle = Math.asin(Math.min(0.7, h / d)) * Math.min(1, Math.max(0, (d - 0.3) / 0.25))
-        under.x[count] = dx / d
-        under.y[count] = dy / d
-        under.d[count] = d
-        under.h[count] = h
-        tx += (dx / d) * angle
-        ty += (dy / d) * angle
-        steepest = Math.max(steepest, angle)
-        count++
-      }
-      const length = Math.hypot(tx, ty)
-      const angle = Math.min(length, steepest)
-      let lift = 0.5 * Math.sin(angle)
-      for (let k = 0; k < count; k++) {
-        const along = length > 1e-6 ? (under.x[k]! * tx + under.y[k]! * ty) / length : 0
-        lift = Math.max(lift, under.h[k]! - (under.d[k]! - 0.5) * along * Math.tan(angle))
-      }
-      piece.lift = lift
-      turn.setFromAxisAngle(UP, piece.yaw)
-      if (angle > 1e-4) turn.premultiply(lean.setFromAxisAngle(axis.set(-ty / length, 0, tx / length), angle))
-      if (height > 0.3) turn.premultiply(lean.setFromAxisAngle(axis.set(Math.cos(piece.yaw), 0, Math.sin(piece.yaw)), height * 0.16))
-      put(kind, position.set(piece.x - WIDTH / 2, THICK[kind]! / 2 + lift + height, piece.y - DEPTH / 2), turn)
+      turn.setFromAxisAngle(UP, yawOf(piece.id))
+      if (piece.sx || piece.sy) turn.premultiply(lean.setFromUnitVectors(UP, normal.set(-piece.sx, 1, -piece.sy).normalize()))
+      put(piece.kind, position.set(piece.x - WIDTH / 2, piece.thick / 2 + piece.lift + (piece.id % 5) * 0.0015, piece.y - DEPTH / 2), turn, toneOf(piece.id))
     }
     return busy
   }

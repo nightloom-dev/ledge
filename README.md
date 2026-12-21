@@ -29,7 +29,7 @@ Everything that decides the game: 70 to 90 coins, their collisions, the pusher, 
 | **Checked books** | Each round ends with shelf + hopper + seats = money in play, or the transaction fails. |
 | **House players** | Mabel, Otis and Pearl at the free table are part of the program. Their moves follow from the table and the last draw, they hold at most two slots each, and what they win beyond 60 coins goes back into the hopper. |
 
-Measured on devnet with three players at once for seven rounds: every push replayed by each of them matched the chain, moves were confirmed in 77 ms (median) and at most 126 ms, the draw arrived 2 rollup slots (about 20 ms) after closing, and the heaviest call used 503,218 compute units for two physics steps.
+Measured on devnet on 22 December over 300 rounds in a row (`node scripts/play.ts --rounds 300`): all 300 pushes, replayed outside the chain, matched it coin for coin. Moves were confirmed in 77 ms (median) and at most 170 ms, the draw arrived 6 rollup slots (about 60 ms, median) after trading closed, and the heaviest call used 436,541 compute units.
 
 ## Check it yourself
 

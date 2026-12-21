@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Engine, hex, nameOf, type Table } from '../src/game/index.ts'
-import { compare, dropped } from '../src/hud/compare.ts'
+import { compare, dropped, holders, isLate, loweringCosts } from '../src/hud/compare.ts'
+import { offer, purseOf } from '../src/hud/hint.ts'
 import { Log } from '../src/hud/log.ts'
 
 const engine = await Engine.load(readFileSync(new URL('../public/game.wasm', import.meta.url)))
@@ -48,7 +49,7 @@ test('a push names everyone it paid', () => {
   before.slots = slots
   const next: Table = { ...before, round: before.round + 1, won }
   assert.deepEqual(compare(before, next, me).map(n => plain(n.text)), [
-    `Push ${next.round}: ${nameOf(hex(bob))} +3, free slots +2`, 'won 5 coins past slot 2 and 8'])
+    `Push ${next.round}: ${nameOf(hex(bob))} +3, free slots +2`, 'won 5 past slots 2 and 8'])
   const sold = { ...next, slots: slots.map((s, i) => (i === 1 ? { ...s, owner: hex(bob), paid: 450 } : s)) }
   assert.equal(compare(before, sold, me).map(n => plain(n.text)).at(-1), 'bought slot 2 from you for 4.5')
   const free = { ...next, slots: next.slots.map(s => ({ ...s, owner: null })) }
@@ -64,4 +65,37 @@ test('drops in a row share a line and keep the latest transaction', () => {
   log.sign({ kind: 'buy', signature: 'three', ms: 0 })
   log.add([{ kind: 'buy', who: me, text: 'bought slot 1 for 1' }])
   assert.deepEqual(log.entries.map(e => [e.text, e.signature]), [['bought slot 1 for 1', 'three'], ['dropped 3 coins', 'two']])
+})
+
+test('an answer that comes late does not turn the table back', () => {
+  const at = (round: number, phase: Table['phase'], step = 0): Table => ({ ...engine.read(), round, phase, step })
+  assert.ok(isLate(at(7, 'open'), at(7, 'drawing')))
+  assert.ok(isLate(at(7, 'pushing', 3), at(7, 'pushing', 4)))
+  assert.ok(isLate(at(6, 'pushing', 17), at(7, 'open')))
+  assert.ok(!isLate(at(7, 'open'), at(6, 'pushing', 17)))
+  assert.ok(!isLate(at(0, 'open'), at(7, 'open')), 'a table that was set up anew')
+})
+
+test('a page that has just opened tells who owns the edge', () => {
+  const table = engine.read()
+  table.slots = table.slots.map((s, i) => ({ ...s, owner: i < 2 ? me : i === 4 ? hex(bob) : null, price: i === 4 ? 1400 : 100 }))
+  assert.deepEqual(holders(table, me).map(n => plain(n.text)), [
+    'hold slots 1 and 2', 'holds slot 5, yours for 14', 'Slots 3, 4, 6, 7 and 8 are free, 1 coin each'])
+  table.slots = table.slots.map(s => ({ ...s, owner: null }))
+  assert.deepEqual(holders(table, me).map(n => plain(n.text)), ['Every slot is free, 1 coin each'])
+})
+
+test('a slot is only offered to a purse that can pay it', () => {
+  const table = engine.read()
+  const poor = 'aa'.repeat(32)
+  table.seats = [{ key: poor, cents: 500, active: 0 }]
+  const priced = (prices: number[]) => ({ ...table, slots: table.slots.map((s, i) => ({ ...s, owner: hex(bob), price: prices[i]! })) })
+  assert.equal(purseOf(table, poor), 500)
+  assert.equal(offer(priced([900, 900, 900, 900, 900, 900, 900, 400]), poor), 7)
+  assert.equal(offer(priced(Array(8).fill(501)), poor), undefined)
+})
+
+test('asking less costs 4% of the difference, asking more nothing', () => {
+  assert.equal(loweringCosts(2000, 1000), 40)
+  assert.equal(loweringCosts(1000, 2000), 0)
 })

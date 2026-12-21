@@ -64,14 +64,26 @@ export class Engine {
     this.bytes.set(start)
     const table = readTable(this.bytes)
     const push: Push = { round: table.round, firstStep: table.step, reach: table.reach, tilt: table.tilt, frames: [], falls: [], end: start }
-    let before = table.coins
+    let { coins: before, won } = table
     for (let step = table.step; step < PUSH_STEPS; step++) {
       this.wasm.tick()
-      const { coins } = readTable(this.bytes)
-      const left = new Set(coins.map(c => c.id))
-      for (const coin of before) if (!left.has(coin.id)) push.falls.push({ step, coin, slot: slotAt(coin.x) })
-      push.frames.push(coins)
-      before = coins
+      const now = readTable(this.bytes)
+      const there = new Map(now.coins.map(c => [c.id, c]))
+      // The last step refills the shelf: a new coin may get the place, and so the id, of one that has just fallen.
+      const gone = before.filter(c => { const n = there.get(c.id); return n?.value !== c.value || n.y < c.y - 1 })
+      // Near a border the place before the step does not tell the slot, so the falls follow what the program paid.
+      const due = now.won.map((sum, i) => sum - won[i]!)
+      const pay = (coin: Coin, slot: number) => {
+        if (!(due[slot]! >= coin.value)) return false
+        due[slot]! -= coin.value
+        return push.falls.push({ step, coin, slot }) > 0
+      }
+      for (const coin of gone.filter(c => !pay(c, slotAt(c.x)))) {
+        const near = slotAt(coin.x)
+        if (!pay(coin, near - 1) && !pay(coin, near + 1)) push.falls.push({ step, coin, slot: near })
+      }
+      push.frames.push(now.coins)
+      ;({ coins: before, won } = now)
     }
     push.end = this.bytes.slice()
     return push

@@ -1,70 +1,110 @@
-import { useState, type FormEvent } from 'react'
-import { COIN, nameOf, rentOf, seatOf } from '../game/index.ts'
-import { GIFT } from './compare.ts'
-import { atEdge } from './hint.ts'
-import { CoinMark, Player } from './marks.tsx'
+// The part of the console that belongs to a key: buy the slot, or change what you ask for it.
+
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { COIN, nameOf, rentOf } from '../game/index.ts'
+import { isOutside, WayIn } from './cash.tsx'
+import { loweringCosts } from './compare.ts'
+import { purseOf } from './hint.ts'
+import { CoinMark } from './marks.tsx'
 import { coins, plural } from './money.ts'
 import type { HudProps } from './types.ts'
 
-const [LOWEST, HIGHEST, STEP] = [COIN, 10_000 * COIN, 50]
+const [LOWEST, HIGHEST] = [COIN, 10_000 * COIN]
+/** The stops of the slider, in cents: fine where a coin matters, coarse where it does not. */
+const STOPS = [[10, 0.5], [30, 1], [100, 5], [300, 20], [1000, 50], [10_000, 500]].reduce<number[]>((stops, [end, step]) => {
+  while (stops.at(-1)! < end! * COIN) stops.push(stops.at(-1)! + step! * COIN)
+  return stops
+}, [LOWEST])
+/** The slider ends at the first of these that leaves room above the price. */
+const ENDS = [30, 100, 300, 1000, 10_000].map(end => end * COIN)
+/** The last stop that is not above this price. */
+const stopAt = (cents: number) => Math.max(0, STOPS.findLastIndex(stop => stop <= cents))
 
-/** Everything about one slot, and the form to buy it or to change its price. */
-export function SlotPanel({ slot, table, feed, notice, onChoose, onBuy, onReprice }: HudProps & { slot: number }) {
-  const { me } = feed
-  const { price, owner, earned } = table.slots[slot]!
+const LOOKED_BACK = 10
+/** Nobody reads a new price faster than this. */
+const TOO_FAST_MS = 600
+
+/** What the slot has brought over the pushes seen here, the latest on the right. */
+function Brought({ slot, pushes }: Pick<HudProps, 'pushes'> & { slot: number }) {
+  const won = pushes.slice(0, LOOKED_BACK).map(p => p.won[slot]!)
+  const most = Math.max(10, ...won)
+  const mean = won.reduce((a, b) => a + b, 0) / Math.max(1, won.length)
+  return (
+    <figure className="brought">
+      <figcaption>{won.length ? <>Brought <b>{mean.toFixed(1)}</b> a push</> : 'No push seen yet'}</figcaption>
+      <div className="bars well" aria-label={`Worth past this slot, the latest push first: ${won.join(', ')}`} role="img">
+        {won.map((n, i) => <span key={pushes[i]!.round}><b>{n || ''}</b><i style={{ height: `${(n / most) * 100}%` }} /></span>)}
+        {Array.from({ length: LOOKED_BACK - won.length }, (_, i) => <span key={-i} className="unseen"><i /></span>)}
+      </div>
+    </figure>
+  )
+}
+
+export function SlotPanel(props: HudProps & { slot: number }) {
+  const { slot, table, feed, notice, pushes, onChoose, onBuy, onReprice } = props
+  const { me, cash } = feed
+  const { price, owner, paid } = table.slots[slot]!
   const mine = owner === me
-  const [chosen, setAsk] = useState<number | null>(null)
-  const ask = chosen ?? (mine ? price : Math.max(2 * COIN, Math.ceil((price * 1.25) / STEP) * STEP))
-
+  const [typed, setTyped] = useState<number | null>(null)
+  const ask = typed ?? (mine ? price : STOPS[stopAt(price * 1.25) + 1] ?? HIGHEST)
   const [sending, setSending] = useState(false)
-  const purse = seatOf(table, me)?.cents ?? (table.practice ? GIFT : 0)
+  /** Who owned the slot when the panel opened. */
+  const [seller] = useState(owner)
+  /** A price that has just gone up was not the one the player meant to accept. */
+  const rose = useRef({ price, at: -Infinity })
+  if (rose.current.price !== price) rose.current = { price, at: price > rose.current.price ? performance.now() : -Infinity }
+
+  const slider = useRef<HTMLInputElement>(null)
+  useEffect(() => slider.current?.focus({ preventScroll: true }), [])
+
+  const purse = purseOf(table, me)
   const open = table.phase === 'open'
   const legal = ask >= LOWEST && ask <= HIGHEST
-  const poor = !mine && purse < price
-  const front = atEdge(table, slot)
-  const worth = front.reduce((sum, c) => sum + c.value, 0)
-
-  /** How many rounds of rent the player can pay out of the purse. */
-  const rounds = Math.floor((purse - (mine ? 0 : price)) / rentOf(ask))
+  const cost = mine ? loweringCosts(price, ask) : price
+  const poor = purse < cost
+  const rounds = Math.floor((purse - cost) / Math.max(1, rentOf(ask)))
+  const end = STOPS.indexOf(ENDS.find(top => top >= Math.max(price, ask) * 1.3) ?? HIGHEST)
 
   const send = (event: FormEvent) => {
     event.preventDefault()
+    if (performance.now() - rose.current.at < TOO_FAST_MS) return
     setSending(true)
-    void (mine ? onReprice(slot, ask) : onBuy(slot, price, ask)).then(() => { setSending(false); setAsk(null) })
+    void (mine ? onReprice(slot, ask) : onBuy({ slot, max: price, ask })).then(() => setSending(false))
   }
-  const nudge = (by: number) => setAsk(Math.min(HIGHEST, Math.max(LOWEST, ask + by)))
+
+  const note = notice ? <p className="refused" role="alert">{notice}</p>
+    : !legal ? <p className="refused">Between 1 and 10,000 coins.</p>
+    : owner !== seller && !mine ? <p role="status"><b>{owner ? `${nameOf(owner)} has just bought it for ${coins(paid)}.` : 'It has just become free.'}</b></p>
+    : mine && cost > 0 ? <p>Lowering costs <b>{coins(cost)}</b> at once.</p>
+    : !mine && ask < price ? <p>You would ask less than you pay.</p>
+    : !poor && rounds < 10 ? <p>Your purse covers <b>{plural(rounds, 'round')}</b> of rent.</p>
+    : <p>Higher: harder to take, dearer to keep.</p>
 
   return (
-    <section className="slot sign" aria-label={`Slot ${slot + 1}`}>
-      <header>
-        <h2>Slot {slot + 1}</h2>
-        {owner ? <Player of={owner} me={me} /> : <span className="free">no owner</span>}
-        <button className="close" onClick={() => onChoose(null)} aria-label="Close">
+    <form className="slot" onSubmit={send} aria-label={`Slot ${slot + 1}`}>
+      <header aria-live="polite">
+        <h2>Slot {slot + 1}</h2><span>{mine ? 'is yours' : owner ? `belongs to ${nameOf(owner)}` : 'is free'}</span>
+        <p><span>{mine ? 'You ask' : 'You pay'}</span> <CoinMark /><b>{coins(price)}</b></p>
+        <button type="button" className="close" onClick={() => onChoose(null)} aria-label="Close">
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
         </button>
       </header>
-      <dl>
-        <div className="price"><dt>{mine ? 'You ask' : 'Asks'}</dt><dd><CoinMark />{coins(price)}</dd></div>
-        <div><dt>Rent at this price</dt><dd>{coins(rentOf(price))} a round</dd></div>
-        {owner && <div><dt>Earned by {mine ? 'you' : nameOf(owner)}</dt><dd>{coins(earned)}</dd></div>}
-        <div><dt>At the edge now</dt><dd>{front.length ? `${plural(front.length, 'coin')} worth ${worth}` : 'nothing'}</dd></div>
-      </dl>
-      <form onSubmit={send}>
-        <label htmlFor="ask">{mine ? 'New asking price' : 'Then you ask'}</label>
-        <div className="stepper">
-          <button type="button" onClick={() => nudge(-STEP)} aria-label="Lower">−</button>
-          <input id="ask" type="number" inputMode="decimal" min={LOWEST / COIN} max={HIGHEST / COIN} step={0.1}
-            value={ask / COIN} onChange={e => setAsk(Math.round(e.target.valueAsNumber * COIN) || 0)} />
-          <button type="button" onClick={() => nudge(STEP)} aria-label="Higher">+</button>
-        </div>
-        <p className="note">
-          {legal ? <>You pay <b>{coins(rentOf(ask))}</b> rent a round. Anyone may buy it from you for {coins(ask)}.{!poor && rounds < 10 && <b> Your purse covers {plural(rounds, 'round')}.</b>}</> : 'Between 1 and 10,000 coins.'}
-        </p>
-        <button className="act" disabled={!open || sending || !legal || poor || (mine && ask === price)}>
-          {!open ? 'Opens after this push' : sending ? 'Sending…' : poor ? `You have ${coins(purse)}` : mine ? `Ask ${coins(ask)}` : `Buy for ${coins(price)}`}
-        </button>
-        {notice && <p className="refused" role="alert">{notice}</p>}
-      </form>
-    </section>
+      <Brought slot={slot} pushes={pushes} />
+      <div className="ask">
+        <label htmlFor="ask">{mine ? 'New price' : 'Then you ask'}</label>
+        <p id="rent">Rent <b>{legal ? coins(rentOf(ask)) : '–'}</b><span> a round</span></p>
+        <input id="ask" className="well" type="number" inputMode="decimal" min={LOWEST / COIN} max={HIGHEST / COIN} step={0.1} value={ask / COIN || ''}
+          aria-describedby="rent" onChange={e => setTyped(Math.round(e.target.valueAsNumber * COIN) || 0)} />
+        <input ref={slider} className="slider" type="range" aria-label="Price" min={0} max={end} value={stopAt(ask)} aria-valuetext={`${coins(ask)} coins`}
+          style={{ '--at': stopAt(ask) / end } as CSSProperties} onChange={e => setTyped(STOPS[e.target.valueAsNumber]!)} />
+        {note}
+      </div>
+      <div className="socket">
+        {isOutside(table, feed) ? <WayIn cash={cash} /> : <button className="main" data-down={sending ? '' : undefined} disabled={!legal || poor || (mine && (ask === price || !open))}>
+          {sending ? 'Sending' : poor ? 'Too dear' : mine ? (ask === price ? 'Your price' : `Ask ${coins(ask)}`) : `Buy for ${coins(price)}`}
+          <small>{poor ? `you have ${coins(purse)}` : mine && !open ? 'opens after this push' : !open ? 'when trading opens' : mine && ask === price ? 'change it at any time' : <kbd>Enter</kbd>}</small>
+        </button>}
+      </div>
+    </form>
   )
 }

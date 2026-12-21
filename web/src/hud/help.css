@@ -1,0 +1,49 @@
+.help { margin: auto; padding: 0; border: 0; width: min(880px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); color: var(--ink); border-radius: 26px; }
+.help[open] { animation: rise 260ms var(--out); }
+.help::backdrop { background: #2b211a8c; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+.help > div { padding: 24px 28px 26px; }
+.help h2 { outline: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
+.help h3 { margin: 15px 0 3px; font-size: 17px; font-weight: 780; }
+.help p { line-height: 1.4; }
+
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 16px; margin-top: 14px; }
+.steps p { padding: 12px 4px 0 2px; }
+.scene {
+  position: relative; height: 166px; overflow: hidden; container-type: inline-size;
+  background: linear-gradient(#f4f1ec, #dcd5ca 34px, #bdb5a8 38px, #16171a 40px, #2b2c31 62px, #303137);
+  border-radius: 15px; box-shadow: 0.5px 1.5px 0 #fff, 0 0 0 1px rgb(var(--shade) / 0.35);
+}
+/* The rim of the hollow lies over everything in it. */
+.scene::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 1px 3px 7px #0000008c; }
+.scene > * { position: absolute; }
+/* Drawn for a scene of 264 pixels, and in the middle of a wider one. */
+.scene :is(.lying, .cap, .gain) { translate: calc(50cqw - 132px); }
+.lying { line-height: 0; filter: drop-shadow(0 0.09em 0 var(--side-of, #c9c1b3)) drop-shadow(3px 5px 3px #000000a6); }
+.lying[data-value='5'] { --side-of: #c98a00; }
+.lying[data-value='20'] { --side-of: #0f2f9c; }
+.scene:not(.edge) .lying:last-child { filter: drop-shadow(0 0.09em 0 #c9c1b3) drop-shadow(12px 26px 7px #0009); }
+.edge { background: linear-gradient(#2b2c31, #303137 88px, #101114 90px, #1b1c1f 104px, #ece7df 106px); }
+.price { background: linear-gradient(#2b2c31 26px, #101114 28px, #1b1c1f 40px, #ece7df 42px); }
+.cap {
+  bottom: 14px; display: grid; justify-items: center; align-content: center; width: 66px; height: 62px; border-radius: 11px; background: linear-gradient(172deg, color-mix(in oklab, var(--c), #fff 14%), var(--c) 60%); color: var(--on);
+  font-size: 13px; font-weight: 700; line-height: 1.05;
+  box-shadow: inset 1px 2px 0 #ffffff8c, inset 0 0 0 5px color-mix(in oklab, var(--c), #241a12 9%), 0 6px 0 color-mix(in oklab, var(--c), #241a12 34%), 5px 11px 9px rgb(var(--shade) / 0.5);
+}
+.cap b { font-size: 27px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+.scene .gain { left: 150px; top: 46px; animation: none; }
+.price .cap { bottom: 62px; }
+.price .rail { left: 22px; right: 22px; bottom: 34px; height: 12px; border-radius: 6px; }
+.price .rail i { position: absolute; left: 50%; top: -7px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: var(--coin); box-shadow: 0 2px 0 #b8b1a5, 2px 5px 5px #00000073; }
+.price span:not(.cap) { bottom: 8px; left: 22px; font-size: var(--small); color: var(--ink-soft); }
+.price span:last-child { left: auto; right: 22px; }
+
+.more { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; margin-top: 6px; }
+.more p { font-size: 15px; color: #3d3b3f; }
+/* The books are printed on the same paper as the tickets. */
+.books { margin-top: 10px; padding: 8px 14px 9px; border-radius: 3px; background: #fffefa; box-shadow: 2px 5px 9px -3px rgb(var(--shade) / 0.4), 0 0 0 1px #e6e0d5; font-size: 15px; font-variant-numeric: tabular-nums; }
+.books > div { padding: 2px 0; }
+.books > div:nth-child(4) { margin-top: 4px; padding-top: 5px; border-top: 1.5px dashed #cfc8bb; }
+.books dt { color: var(--ink-soft); }
+.help footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 20px; }
+.help footer .key { margin-left: auto; }
