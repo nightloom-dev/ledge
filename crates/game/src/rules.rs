@@ -169,12 +169,13 @@ impl Table {
         Ok(())
     }
 
-    /// Moves the pusher by one step. The last step pays out and opens the next round.
+    /// Moves the pusher by one step. The last step pays out and opens the next round. Steps keep to their times: when
+    /// one comes late, the next one is due the sooner.
     pub fn tick(&mut self, now: u64) -> Result<(), Refused> {
         if self.phase() != Phase::Pushing || now < self.deadline { return Err(Refused::TooEarly) }
         self.shelf.step(face_at(self.step, self.reach), self.tilt as i32, &mut self.won);
         self.step += 1;
-        self.deadline = now + self.step_slots as u64;
+        self.deadline += self.step_slots as u64;
         if self.step == PUSH_STEPS { self.settle(now)? }
         Ok(())
     }
