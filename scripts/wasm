@@ -1,0 +1,6 @@
+#!/bin/sh
+# Builds the game for the browser: web/public/game.wasm
+set -e
+cd "$(dirname "$0")/.."
+cargo rustc -p ledge-game --release --target wasm32-unknown-unknown --crate-type cdylib
+cp target/wasm32-unknown-unknown/release/ledge_game.wasm web/public/game.wasm

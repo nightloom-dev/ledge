@@ -1,0 +1,9 @@
+[package]
+name = "ledge-game"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive", "min_const_generics"] }
