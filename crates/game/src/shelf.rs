@@ -132,7 +132,7 @@ impl Pile {
             let distance = (square + D * D) as u32 / (2 * D as u32);
             // Unsigned on purpose: the chain has no instruction for signed division.
             let push = (((D as u32 - distance) << 11) / distance) as i32;
-            let (px, py) = ((dx * push / 4096) as i16, (dy * push / 4096) as i16);
+            let (px, py) = (over_4096(dx * push), over_4096(dy * push));
             self.coins[a as usize].x -= px;
             self.coins[a as usize].y -= py;
             self.coins[b as usize].x += px;
@@ -147,6 +147,12 @@ impl Pile {
             coin.y = coin.y.max((back + tilt * (coin.x as i32 - WIDTH / 2) / WIDTH) as i16);
         }
     }
+}
+
+/// `value / 4096`, rounded towards zero like the division, but with shifts: the chain has no instruction for signed
+/// division.
+fn over_4096(value: i32) -> i16 {
+    ((value + ((value >> 31) & 4095)) >> 12) as i16
 }
 
 pub fn slot_at(x: i32) -> usize {
