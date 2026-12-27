@@ -142,9 +142,15 @@ impl Pile {
 
     /// Keeps coins between the side walls and in front of the pusher.
     fn hold(&mut self, back: i32, tilt: i32) {
+        // The pusher never gets further than this, so the coins past it need no division.
+        let reach = back + tilt.abs() / 2;
         for coin in &mut self.coins[..self.len] {
             coin.x = coin.x.clamp(R as i16, (WIDTH - R) as i16);
-            coin.y = coin.y.max((back + tilt * (coin.x as i32 - WIDTH / 2) / WIDTH) as i16);
+            if coin.y as i32 >= reach { continue }
+            let lean = tilt * (coin.x as i32 - WIDTH / 2);
+            // Unsigned here too.
+            let part = (lean.unsigned_abs() / WIDTH as u32) as i32;
+            coin.y = coin.y.max((back + if lean < 0 { -part } else { part }) as i16);
         }
     }
 }
